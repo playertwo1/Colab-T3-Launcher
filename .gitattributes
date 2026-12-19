@@ -1,0 +1,3 @@
+# Normalize shell scripts to LF and Windows batch files to CRLF.
+*.sh text eol=lf
+*.bat text eol=crlf

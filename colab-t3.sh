@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+cd -- "$(dirname -- "$0")"
+dir="$PWD"
+state="$HOME/.local/state/colab-t3"
+name=rgl-t3-gpu
+port=18100
+remoteport=11435
+key="$HOME/.ssh/id_ed25519_colab"
+
+profile() {
+  case "$1" in
+    1) label='Gemma 4 26B Q4 / L4'; gpu=L4; model=gemma4:26b-a4b-it-q4_K_M; minimum=21500; ctx=4096 ;;
+    2) label='Gemma 4 26B Q8 / A100'; gpu=A100; model=gemma4:26b-a4b-it-q8_0; minimum=35000; ctx=4096 ;;
+    3) label='Qwen3-Coder-Next 80B Q4 / H100'; gpu=H100; model=qwen3-coder-next:q4_K_M; minimum=70000; ctx=8192 ;;
+    4) label='Gemma 4 12B Q4 / G4'; gpu=G4; model=gemma4:12b-it-q4_K_M; minimum=13000; ctx=4096 ;;
+    *) return 1 ;;
+  esac
+}
+case "${1:-}" in
+  --status-json)
+    # GUI contract: one JSON object on stdout; diagnostics stay on stderr.
+    ;;
+  --self-test)
+    bash -n "$dir/remote.sh" || exit 1
+    for n in 1 2 3 4; do profile "$n" || exit 1; printf '%s: %s %s %s MiB\n' "$n" "$gpu" "$model" "$minimum"; done
+    ! profile 9 || exit 1
+    echo 'PASS: sintaxe do preparador e perfis; nenhuma GPU iniciada.'
+    exit 0 ;;
+esac
+for bin in colab curl ssh flock python3 ss; do
+  command -v "$bin" >/dev/null || { echo "Falta $bin no Ubuntu."; exit 1; }
+done
+cli="$(command -v colab)"
+if [ "${1:-}" != --bus ] && [ "${1:-}" != --status-json ] && [ -x "$HOME/.local/share/uv/tools/google-colab-cli/bin/python" ]; then
+  python="$HOME/.local/share/uv/tools/google-colab-cli/bin/python"
+  if ! "$python" -c 'import secretstorage as s; b=s.dbus_init(); assert s.check_service_availability(b); assert not s.get_default_collection(b).is_locked()' >/dev/null 2>&1; then
+    command -v gnome-keyring-daemon >/dev/null && command -v dbus-run-session >/dev/null ||
+      { echo 'Instale gnome-keyring e dbus no Ubuntu; consulte README.'; exit 1; }
+    exec dbus-run-session -- bash "$dir/colab-t3.sh" --bus
+  fi
+fi
+auth_ready=0
+ensure_auth() {
+  [ "$auth_ready" = 0 ] || return 0
+  if [ "${1:-}" = --bus ]; then
+    local vault
+    printf 'Senha do cofre do Ubuntu (nao e a do Google): ' >&2
+    read -rs vault || { echo; echo 'Sem entrada; abra em um terminal normal.'; return 1; }
+    echo
+    printf '%s' "$vault" | gnome-keyring-daemon --unlock || return 1
+    unset vault
+    "$HOME/.local/share/uv/tools/google-colab-cli/bin/python" -c \
+      'import secretstorage as s; b=s.dbus_init(); assert s.check_service_availability(b); assert not s.get_default_collection(b).is_locked()' ||
+      { echo 'O cofre nao abriu. Confira a senha e tente novamente.'; return 1; }
+  fi
+  if [ "${1:-}" = --status-json ]; then echo 'Status sem consulta de saldo/consumo; usando colab sessions.' >&2
+  else echo 'Saldo/consumo nao consultado automaticamente. O CLI pode autenticar ao listar ou operar sessoes.'; fi
+  auth_ready=1
+}
+mode="${1:-}"
+
+umask 077
+mkdir -p "$state" || exit 1
+exec 9>"$state/menu.lock"
+flock -n 9 || { echo 'O lancador ja esta aberto em outra janela.'; exit 1; }
+run_fingerprint() {
+  local id cmd
+  [ -f "$state/tunnel.pid" ] || return 1
+  read -r id < "$state/tunnel.pid" || return 1
+  [[ "$id" =~ ^[0-9]+$ ]] && [ -r "/proc/$id/cmdline" ] || return 1
+  cmd="$(tr '\0' '\n' < "/proc/$id/cmdline")" || return 1
+  [[ "$cmd" == *"HostKeyAlias=$alias"* && "$cmd" == *"127.0.0.1:$port:127.0.0.1:$remoteport"* ]] || return 1
+  printf '%s\n' "$id"
+}
+stop_tunnel() {
+  local id
+  id="$(run_fingerprint)" && kill "$id" 2>/dev/null || :
+  rm -f -- "$state/tunnel.pid"
+}
+read_state() {
+  [ -f "$state/runtime" ] || return 1
+  read -r idx alias < "$state/runtime" || return 1
+  [[ "$alias" =~ ^rgl-t3-[0-9]+-[0-9]+$ ]] || return 1
+  profile "$idx"
+}
+ready_record_matches() {
+  local recorded_alias recorded_model
+  [ -r "$state/ready" ] || return 1
+  read -r recorded_alias recorded_model < "$state/ready" || return 1
+  [ "$recorded_alias" = "$alias" ] && [ "$recorded_model" = "$model" ]
+}
+write_phase() { printf '%s\n' "$1" > "$state/phase"; }
+record_ready() { printf '%s %s\n' "$alias" "$model" > "$state/ready"; write_phase ready; }
+run_remote_setup() {
+  local rc latest
+  "$cli" ssh -s "$name" -i "$key" -- bash -s "$model" "$minimum" "$ctx" "$remoteport" "$gpu" < "$dir/remote.sh" | tee "$state/remote.log"
+  rc=${PIPESTATUS[0]}
+  latest="$(grep '^Fase:' "$state/remote.log" | tail -n 1)" || :
+  [ -z "$latest" ] || write_phase "$latest"
+  return "$rc"
+}
+list_sessions() {
+  local output
+  if ! output="$("$cli" sessions)"; then
+    echo 'Nao consegui consultar as sessoes do Colab.' >&2
+    return 1
+  fi
+  printf '%s\n' "$output"
+}
+has_ours() { grep -Fq "[$name]" <<< "$1"; }
+ready() {
+  local json
+  command -v curl.exe >/dev/null || { echo 'curl.exe do Windows nao esta disponivel no WSL.' >&2; return 1; }
+  json="$(curl.exe -fsS --max-time 5 "http://127.0.0.1:$port/v1/models")" || return 1
+  python3 -c 'import json,sys; assert any(x.get("id")==sys.argv[1] for x in json.load(sys.stdin).get("data",[])), "modelo nao encontrado"' "$model" <<<"$json"
+}
+json_status() {
+  local sessions='' session_state='unknown' session_json='null' api=false registered=false is_ready=false
+  local telemetry='' telemetry_status='unavailable' actual_gpu='' vram_mib='' ollama_ps='' phase_value=''
+  local idx_arg='' label_arg='' model_arg='' requested_arg='' last_read
+  last_read="$(date --iso-8601=seconds)"
+  if sessions="$("$cli" sessions 2>/dev/null)"; then
+    session_state='ok'
+    if has_ours "$sessions"; then session_json=true; else session_json=false; fi
+  fi
+  [ ! -f "$state/runtime" ] || registered=true
+  [ ! -r "$state/phase" ] || IFS= read -r phase_value < "$state/phase"
+  if [ "$session_json" = true ] && read_state; then
+    idx_arg="$idx"; label_arg="$label"; model_arg="$model"; requested_arg="$gpu"
+    if run_fingerprint >/dev/null && ready >/dev/null 2>&1; then api=true; fi
+    if [ "$api" = true ] && ready_record_matches; then is_ready=true; fi
+    if [ -r "$key" ] && telemetry="$("$cli" ssh -s "$name" -i "$key" -- bash -s 2>/dev/null <<'REMOTE'
+set +e
+name="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 | tr -d '\r')"
+mem="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+if [ -n "$name" ]; then printf 'GPU_NAME=%s\n' "$name"; fi
+if [[ "$mem" =~ ^[0-9]+$ ]]; then printf 'VRAM_MIB=%s\n' "$mem"; fi
+if command -v ollama >/dev/null 2>&1; then printf 'OLLAMA_PS_BEGIN\n'; ollama ps 2>/dev/null; printf 'OLLAMA_PS_END\n'; fi
+REMOTE
+)"; then
+      telemetry_status='available'
+      actual_gpu="$(sed -n 's/^GPU_NAME=//p' <<<"$telemetry" | head -n 1)"
+      vram_mib="$(sed -n 's/^VRAM_MIB=//p' <<<"$telemetry" | head -n 1)"
+      ollama_ps="$(sed -n '/^OLLAMA_PS_BEGIN$/,/^OLLAMA_PS_END$/{ /^OLLAMA_PS_BEGIN$/d; /^OLLAMA_PS_END$/d; p; }' <<<"$telemetry")"
+    fi
+  fi
+  python3 - "$session_state" "$session_json" "$registered" "$api" "$is_ready" "$idx_arg" "$label_arg" "$model_arg" "$requested_arg" "$actual_gpu" "$vram_mib" "$ollama_ps" "$telemetry_status" "$last_read" "$phase_value" <<'PY'
+import json, re, sys
+session_state, session_listed, registered, api, validated, idx, label, model, requested, actual, vram, ollama_ps, telemetry_status, last_read, phase_value = sys.argv[1:]
+listed = None if session_listed == 'null' else session_listed == 'true'
+is_registered = registered == 'true'
+listed_here = listed is True
+state = 'unknown' if listed is None else ('stopped' if not listed else ('unregistered' if not is_registered or not idx else ('ready' if api == 'true' and validated == 'true' else 'starting')))
+processor = next((line.strip() for line in ollama_ps.splitlines() if re.search(r'\b(CPU|GPU)\b', line, re.I) and not re.search(r'^\s*NAME\b', line, re.I)), None)
+try: vram_value = int(vram) if vram else None
+except ValueError: vram_value = None
+print(json.dumps({
+    'session_registered': is_registered, 'session_listed': listed, 'state': state,
+    'profile_index': int(idx) if idx else None, 'profile': label or None, 'model': model or None,
+    'requested_gpu': requested or None, 'actual_gpu': actual or None, 'vram_total_mib': vram_value,
+    'ollama_processor': processor, 'telemetry_status': telemetry_status,
+    'windows_api_accessible': api == 'true' if listed_here else None,
+    'last_read': last_read,
+    'phase': ('ready' if validated == 'true' and api == 'true' else (phase_value or 'starting')) if listed_here else ('sessao parada confirmada' if listed is False else 'consulta de sessoes falhou'),
+    'usage': {'status': 'not_queried', 'balance': None, 'hourly_rate': None, 'active_assignments': None}
+}, ensure_ascii=False))
+PY
+}
+close_confirmed() {
+  local ls
+  ls="$(list_sessions)" || return 1
+  if has_ours "$ls"; then
+    "$cli" stop -s "$name" || return 1
+  fi
+  ls="$(list_sessions)" || return 1
+  if has_ours "$ls"; then echo 'A VM ainda aparece ativa; tente Parar novamente.'; return 1; fi
+  stop_tunnel
+  rm -f -- "$state/runtime" "$state/ready" "$state/phase" "$state/remote.log"
+  echo 'VM deste lancador confirmada fora da lista de sessoes.'
+}
+menu_start() (
+  local idx alias ls created=0 can_exit=0 t args
+  # Subshell: cleanup somente para VM criada nesta tentativa e se o start falhar.
+  cleanup() {
+    local code="$?"
+    trap - EXIT
+    if [ "$created" = 1 ] && [ "$can_exit" = 0 ]; then
+      echo 'Inicio incompleto. Tentando encerrar a VM criada nesta tentativa...'
+      close_confirmed || echo 'NAO CONFIRMADO: use Parar ou encerre a sessao no Colab.'
+    fi
+    return "$code"
+  }
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  ls="$(list_sessions)" || exit 1
+  if has_ours "$ls"; then
+    read_state || { echo "Sessao $name existe, mas nao pertence a esta instalacao. Nao vou altera-la."; exit 1; }
+    rm -f -- "$state/ready" "$state/phase" "$state/remote.log"
+    write_phase 'preparando VM e consultando GPU alocada'
+    echo "Reutilizando: $label"
+    if run_fingerprint >/dev/null; then
+      run_remote_setup || { echo 'A VM reaproveitada segue ativa. Use P se nao for usar.'; exit 1; }
+      for t in {1..600}; do
+        if run_fingerprint >/dev/null && ready 2>/dev/null; then
+          record_ready || { echo 'Nao consegui registrar a validacao final.'; exit 1; }
+          echo "PRONTO: resposta da VM + API Windows | $model | http://127.0.0.1:$port/v1"
+          can_exit=1; exit 0
+        fi
+        sleep 1
+      done
+      echo 'Falha na fase túnel/API: a API local do Windows não ficou acessível em 600 segundos.'
+      exit 1
+    fi
+    stop_tunnel
+  else
+    if read_state; then stop_tunnel; rm -f -- "$state/runtime" "$state/ready" "$state/phase" "$state/remote.log"; fi
+    read -r -p 'Perfil [1-4]: ' idx
+    idx="${idx%$'\r'}"
+    profile "$idx" || { echo 'Perfil invalido.'; exit 1; }
+    echo "$label pode consumir unidades do Colab enquanto a VM estiver ligada."
+    read -r -p 'Reservar essa GPU? [s/N] ' t
+    t="${t%$'\r'}"
+    [[ "$t" == [sS] ]] || exit 0
+    alias="rgl-t3-$(date +%s)-$RANDOM"
+    if ! COLAB_CLI_ASSIGN_RETRIES=0 "$cli" new -s "$name" --gpu "$gpu"; then
+      echo 'Falhou a reserva. Sem troca automatica de GPU. Confira as sessoes antes de repetir.'
+      exit 1
+    fi
+    created=1
+    printf '%s %s\n' "$idx" "$alias" > "$state/runtime" || exit 1
+    write_phase 'reserva confirmada; preparando VM'
+  fi
+  rm -f -- "$state/ready"
+  command -v curl.exe >/dev/null || { echo 'O curl do Windows nao esta visivel no Ubuntu.'; exit 1; }
+  # Nao disputa a porta de outro processo.
+  if curl.exe -fsS --max-time 2 "http://127.0.0.1:$port/v1/models" >/dev/null 2>&1 || \
+      ss -H -ltn "sport = :$port" | grep -q .; then
+    echo "Porta $port ocupada. Feche o tunel antigo antes de continuar."
+    exit 1
+  fi
+  mkdir -p "$HOME/.ssh"
+  if [ ! -f "$key" ]; then ssh-keygen -t ed25519 -f "$key" || exit 1; fi
+  if [ ! -f "$key.pub" ]; then echo "Falta a parte publica em $key.pub."; exit 1; fi
+  run_remote_setup || exit 1
+  args=(-i "$key" -o IdentitiesOnly=yes -o "HostKeyAlias=$alias" -o "UserKnownHostsFile=$state/known_hosts"
+        -o "ProxyCommand=$cli ssh --proxy-mode -s $name -i $key" -o ConnectTimeout=20
+        -o ServerAliveInterval=20 -o ServerAliveCountMax=3)
+  echo 'O SSH pode pedir confirmacao da chave ao conectar pela primeira vez a esta VM.'
+  write_phase 'validando chave SSH e abrindo tunel loopback'
+  ssh "${args[@]}" -o StrictHostKeyChecking=ask root@colab true || exit 1
+  nohup ssh "${args[@]}" -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes \
+    -N -L "127.0.0.1:$port:127.0.0.1:$remoteport" root@colab </dev/null >"$state/tunnel.log" 2>&1 9>&- &
+  printf '%s\n' "$!" > "$state/tunnel.pid"
+  write_phase 'tunel loopback aberto; aguardando API Windows'
+  for t in {1..600}; do
+    if run_fingerprint >/dev/null && ready 2>/dev/null; then
+      record_ready || { echo 'Nao consegui registrar a validacao final.'; exit 1; }
+      echo "PRONTO: resposta da VM + API Windows | $model | http://127.0.0.1:$port/v1"
+      echo 'No T3: Providers > OpenCode, Server URL vazio. Selecione o modelo numa conversa nova.'
+      can_exit=1
+      exit 0
+    fi
+    sleep 1
+  done
+  tail -n 8 "$state/tunnel.log"
+  echo 'A API nao chegou ao Windows.'
+  stop_tunnel
+  exit 1
+)
+menu_status() {
+  local ls
+  ls="$(list_sessions)" || return 1
+  if has_ours "$ls"; then
+    grep -F "[$name]" <<<"$ls"
+    if read_state; then
+      echo "Perfil: $label"
+      if run_fingerprint >/dev/null && ready 2>/dev/null; then echo 'API Windows: PASS'; else echo 'API Windows: INDISPONIVEL'; fi
+    else echo 'A sessao nao esta registrada pelo lancador.'; fi
+  else echo 'VM deste lancador: desligada.'; fi
+  echo 'Consumo/saldo nao consultado automaticamente. Para consultar, execute: colab usage'
+}
+menu_stop() {
+  if read_state; then close_confirmed
+  else echo 'Sem VM registrada neste lancador. Nenhuma outra sessao sera encerrada.'; fi
+}
+menu_configure() {
+  local conf winps
+  conf="$(wslpath -w "$dir/configurar-opencode.ps1")" || return 1
+  if command -v pwsh.exe >/dev/null; then
+    pwsh.exe -NoProfile -File "$conf"
+    return $?
+  fi
+  winps='/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+  if [[ ! -x "$winps" ]]; then
+    echo 'Nao encontrei o PowerShell do Windows. Rode configurar-opencode.ps1 no PowerShell 7.' >&2
+    return 1
+  fi
+  "$winps" -NoProfile -File "$conf"
+}
+while true; do
+  if [ "$mode" = --status-json ]; then json_status; exit $?; fi
+  printf '\n=== Colab no T3 Code ===\n[I] Iniciar  [V] Ver status  [P] Parar  [C] Configurar OpenCode  [S] Sair\n'
+  printf '> '
+  read -r cmd || exit 0
+  cmd="${cmd%$'\r'}"
+  case "$cmd" in
+    I|i)
+      for n in 1 2 3 4; do profile "$n"; echo "$n. $label"; done
+      if ensure_auth "$mode"; then menu_start || echo 'Inicio nao concluido.'; fi ;;
+    V|v) ensure_auth "$mode" && menu_status ;;
+    P|p) ensure_auth "$mode" && menu_stop ;;
+    C|c) menu_configure || echo 'Configuracao do OpenCode nao concluida.' ;;
+    S|s) echo 'Sair nao desliga a VM. Para desligar, volte e escolha Parar.'; exit 0 ;;
+    *) echo 'Opcao invalida.' ;;
+  esac
+done

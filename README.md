@@ -1,0 +1,83 @@
+# Colab-T3 Launcher
+
+Launcher Windows para usar modelos Ollama em uma VM temporária do Google Colab como provedor OpenCode no T3 Code. O OpenCode, as skills, os repositórios e os testes de código permanecem no PC; somente prompts e contexto enviados ao modelo chegam à VM. Use dados públicos ou sintéticos.
+
+> **Estado:** o launcher verifica GPU alocada, VRAM e divisão informada pelo Ollama; disponibilidade e desempenho dependem do Colab.
+
+## Requisitos e primeiro uso
+
+No Windows, instale WSL 2 com Ubuntu, OpenCode CLI, PowerShell 7 e OpenSSH. No Ubuntu, instale o Google Colab CLI (`colab`), `uv`, `curl`, `flock`, `python3` e `ssh`; autentique-se pelo fluxo oficial quando solicitado. O cofre do Ubuntu pode pedir desbloqueio. OAuth é manual: não compartilhe códigos nem credenciais.
+
+`Colab-T3.bat` abre a GUI WinForms em português. Use **--legacy** ou **--console** para abrir o menu de terminal; o atalho **C** também abre esse menu e permite configurar o OpenCode. Se `pwsh.exe` ou a GUI falhar ao iniciar, o launcher recorre ao menu legado.
+
+A GUI encaminha operações ao WSL sem bloquear a janela, mostra as fases enquanto chegam e atualiza os dados de estado/telemetria. Fluxos de autenticação que exigem entrada interativa devem ser concluídos pelo menu legado (`Colab-T3.bat --legacy`).
+
+1. Execute `Colab-T3.bat` e escolha **C** para adicionar a configuração do provedor Ollama ao OpenCode, preservando os provedores existentes. O script cria backup local da configuração. No T3 Code, abra **Settings > Providers > OpenCode**, deixe **Server URL** vazio e atualize o estado do provedor.
+2. Escolha **I** e um perfil. O launcher consulta sessões e pede confirmação antes de reservar uma VM; não consulta saldo/consumo automaticamente. Se quiser conferir esses dados antes, execute `colab usage` no Ubuntu com o CLI instalado. Não há troca automática de GPU. A disponibilidade, custo e limites do Colab variam.
+3. Aguarde **PRONTO**, que exige resposta do modelo na VM e modelo visível pela API local do Windows. No T3, selecione o modelo correspondente em uma conversa OpenCode nova.
+4. Use **V** para consultar sessão/telemetria e **P** para parar. Para saldo/consumo, execute `colab usage` manualmente. Aguarde a confirmação de que a VM deixou a lista de sessões. Sair, fechar a janela ou perder conexão não garante que a VM foi desligada. Se necessário, use `colab stop -s rgl-t3-gpu` e confira com `colab sessions`; confira cuidadosamente o nome antes de parar qualquer sessão.
+
+### Status e telemetria
+
+`wsl.exe -d Ubuntu --cd <pasta> -- bash ./colab-t3.sh --status-json` imprime um objeto JSON em stdout, sem menu; diagnósticos ficam em stderr. O status consulta `colab sessions`, mas não executa `colab usage`, não pede OAuth para buscar saldo e não lê credenciais. `session_listed` é `null` e `state` é `unknown` se a lista falhar; somente uma lista bem-sucedida sem a sessão permite `stopped`.
+
+O objeto inclui perfil/modelo, `requested_gpu`, `actual_gpu`, `vram_total_mib`, `ollama_processor`, `telemetry_status`, acesso à API de loopback, fase e `last_read`. A telemetria vem de `nvidia-smi` e `ollama ps` via CLI SSH; se a consulta remota falhar, os valores ficam indisponíveis, sem estimativa. `usage.status` fica `not_queried`: `colab usage` pode exibir saldo/consumo da conta e deve ser executado manualmente no CLI instalado quando o usuário quiser consultar esses dados.
+
+Durante a inicialização, o terminal apresenta em tempo real as fases de alocação/VRAM, download, primeira resposta, diagnóstico CPU/GPU e túnel/API. `PRONTO` só é emitido depois de resposta final não vazia que não comece com `Thinking`, e modelo visível pela API local do Windows. O túnel permanece em `127.0.0.1`; a porta não é publicada na rede.
+
+Perfis e tags estão definidos em `colab-t3.sh`; requisitos de VRAM são checados por `remote.sh` antes do download. Os modelos são baixados para armazenamento temporário da VM. Os tamanhos de contexto configurados são pontos de partida, não garantias para repositórios grandes.
+
+## Configuração manual
+
+Se o script **C** detectar conflito, localize a configuração com `opencode debug paths config` e mescle o provedor abaixo na chave legada `provider`, preservando os dados existentes. Não sobrescreva um provedor Ollama já configurado sem decidir qual servidor deve usar.
+
+```json
+{
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (Colab)",
+      "options": { "baseURL": "http://127.0.0.1:18100/v1", "apiKey": "ollama" },
+      "models": {
+        "gemma4:26b-a4b-it-q4_K_M": { "name": "Gemma 4 26B Q4 (Colab L4)" },
+        "gemma4:26b-a4b-it-q8_0": { "name": "Gemma 4 26B Q8 (Colab A100)" },
+        "qwen3-coder-next:q4_K_M": { "name": "Qwen3-Coder-Next 80B (Colab H100)" },
+        "gemma4:12b-it-q4_K_M": { "name": "Gemma 4 12B Q4 (Colab G4)" }
+      }
+    }
+  }
+}
+```
+
+`ollama` é um placeholder, não uma chave. A configuração de OpenCode pode ser atualizada conforme o formato da versão instalada; confirme as instruções oficiais antes de alterar manualmente.
+
+## Verificações locais
+
+Execute `bash testes-locais.sh` no Ubuntu/WSL. Os testes usam comandos simulados para verificar sintaxe, perfis, inicialização, status JSON, hardware/CPU-GPU simulados, falha de listagem, parada, limpeza após falha e preservação de sessão alheia. Em Windows com PowerShell 7 também executam testes offline do parser/fases da GUI. Não iniciam Colab e não validam autenticação, hardware real, integração T3/OpenCode nem desempenho.
+
+## Plano de validação L4
+
+Após os testes locais, validar em uma sessão explicitamente iniciada e monitorada, usando exclusivamente prompt sintético:
+
+1. Confirmar o perfil L4, o modelo e a quantização instalados, o contexto efetivo e a sessão correta antes de medir.
+2. Fazer uma comparação controlada com a mesma versão do modelo, quantização, contexto e prompt; registrar temperatura e demais opções relevantes. Repetir rodadas e reportar mediana e dispersão.
+3. Registrar TTFT (tempo até o primeiro token), tokens por segundo e estabilidade (erros, timeouts e memória), distinguindo aquecimento inicial de rodadas aquecidas.
+4. Comparar CPU e GPU apenas se ambos forem ambientes disponíveis e comparáveis. Não presumir que o runtime oferece CPU/GPU específico nem que há equivalência de hardware.
+5. Se precisar de saldo/consumo, execute `colab usage` explicitamente no CLI instalado; mantenha esse dado da conta separado da telemetria local do Ollama.
+6. Parar a sessão explicitamente e confirmar sua ausência em `colab sessions`; registrar o resultado da parada.
+
+**L4:** esta integração local usa mocks nos testes. GPU real, Gemma 4 no runtime, medição comparativa, saldo/consumo de conta e parada em sessão Colab devem ser validados separadamente; esta revisão não inicia sessão real.
+
+## Referências oficiais e de projeto
+
+- [Google Colab FAQ: limites e disponibilidade dinâmica](https://research.google.com/colaboratory/faq.html)
+- [Google Colab: planos e preços](https://colab.google/pricing/)
+- [Google Colab CLI: repositório e documentação de uso/SSH](https://github.com/googlecolab/google-colab-cli)
+- [T3 Code: provedor OpenCode](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-opencode.md)
+- [OpenCode: skills](https://opencode.ai/docs/skills/) e [provedor Ollama](https://opencode.ai/docs/providers/#ollama)
+- [Ollama: API de chat](https://github.com/ollama/ollama/blob/main/docs/api.md#generate-a-chat-completion) e [tags Gemma 4](https://ollama.com/library/gemma4/tags)
+- [OpenUsage PR #82](https://github.com/playertwo1/openusage/pull/82)
+
+Os preços/benefícios regionais, disponibilidade de GPU, comandos CLI e compatibilidade mudam. As referências foram consultadas em 2026-12-19; verifique-as antes de cada sessão. A PR do OpenUsage é referência de implementação, não prova de telemetria funcionando neste launcher.
+
+Consulte [REFERENCIAS.md](REFERENCIAS.md) para o resumo das fontes, implicações e limites da pesquisa.

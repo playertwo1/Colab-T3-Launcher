@@ -1,0 +1,42 @@
+# Local state, credentials, and editor files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pub
+*.ppk
+id_rsa*
+id_ed25519*
+known_hosts
+*.token
+*.secret
+credentials.json
+config.json
+
+# Local Colab/OpenCode state and logs
+.state/
+state/
+.local/
+*.log
+*.pid
+*.lock
+
+# Backups and temporary files
+*.bak
+*.bak-*
+*.backup
+*.old
+*~
+*.tmp
+*.temp
+
+# Python / notebook / platform clutter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
