@@ -1,5 +1,7 @@
 # Qual configuração resolve mais tarefas por unidade do Colab?
 
+**Prioridade do produto** — começar pelo [launcher gráfico](LAUNCHER.md). A campanha não bloqueia o uso diário. Antes de M2, validar CU3 e CP1. Em M6 devolver os resultados à janela por [U4](launcher/U4.md).
+
 **Estado em 19/12/2026** — M0 não iniciada. Comece pelo [prompt de execução](modelos/EXECUCAO.md). O histórico de resposta no OpenCode Windows não valida o T3.
 
 | Fase | Resultado | Aceite | Estado |

@@ -3,9 +3,13 @@
 Copie o bloco no agente escolhido. Os arquivos do plano não autorizam gasto nem publicação de dados.
 
 ```text
-Trabalhe no Colab-T3-Launcher existente. Leia ROADMAP.md, docs/roadmap/MODELOS.md e a primeira fase sem aceite. Consulte os anexos vinculados. Comece em M0, não reinicie uma fase já comprovada. Verifique git status e preserve alterações locais, perfis 1–4, opção C, outros provedores e contas.
+Trabalhe no Colab-T3-Launcher existente. Leia ROADMAP.md e docs/roadmap/LAUNCHER.md antes de MODELOS.md. Comece por U0, U1 e U2. Evolua a janela atual para operar a pasta inteira. Verifique git status e preserve alterações locais, perfis 1–4, opção C, outros provedores e contas. Não reinicie uma fase já comprovada.
 
-Implemente primeiro o avaliador Python offline de AVALIADOR.md e os casos sintéticos de CASOS.md. Valide contra REGISTRO.md e M6.md. Informe lacunas de suporte no launcher antes de modificar código de produção. Não inicie GPU sem orçamento em UC, duração e GPUs explicitamente autorizadas. Não use fallback automático. Não transmita material privado. Use exclusivamente ambiente local descartável e Ollama remoto no loopback por SSH verificado.
+Minha prioridade é usar o modelo de verdade. Entregue primeiro a janela Windows com catálogo, perfis personalizados, login assistido, saldo e taxa de UC, Iniciar Colab, monitor ao vivo, Configurar OpenCode, Usar no T3, reconectar e Parar com confirmação. Não exija edição manual de scripts nem avaliador Python para uso diário. Implemente as mudanças necessárias no launcher e nos scripts existentes. Teste os controles reais com processos simulados antes de gastar.
+
+Em U3 valide uma conversa real e uma ferramenta local no T3 com o modelo selecionado. Antes de alocar confirme comigo GPU, tempo e limite de UC. Sem autorização siga M0 offline. Só aprove CU3 com evidência real e sessão encerrada. Não espere o ranking para entregar essa funcionalidade.
+
+Na campanha M0–M6 implemente o avaliador de AVALIADOR.md e os casos de CASOS.md. Valide contra REGISTRO.md e M6.md. Integre U4 para selecionar uma configuração a partir do ranking e voltar à tela Início sem alocar automaticamente. Não use fallback automático. Não transmita material privado. Use exclusivamente ambiente local descartável e Ollama remoto no loopback por SSH verificado.
 
 Execute os checkpoints em ordem dentro do orçamento. Após cada bloco registre PASS, FAIL ou NÃO TESTADO com evidência, custo, versão e próxima ação. Interrompa diante de perda de controle de sessão, violação, orçamento insuficiente ou ausência de autorização. Sempre confira parada pelo ID exato e lista válida. Não confunda fixtures com operação real. Não exclua falhas nem altere pesos depois de ver resultados.
 
