@@ -95,7 +95,8 @@ public partial class App : Application
         {
             Ajustes = new AjustesCompartilhados(new ArmazenamentoAjustes()),
             ControleSessao = new ControleSessaoColab(executor),
-            ArmazenamentoTroca = new ArmazenamentoEstadoTrocaArquivo(caminhoTroca)
+            ArmazenamentoTroca = new ArmazenamentoEstadoTrocaArquivo(caminhoTroca),
+            Executor = executor
         };
 
         var vm = new PrincipalViewModel(dependencias);
