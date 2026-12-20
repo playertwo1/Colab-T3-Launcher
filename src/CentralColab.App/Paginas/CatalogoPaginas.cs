@@ -13,7 +13,11 @@ public sealed record DependenciasCentral(
     ResultadoLocalizacaoLauncher LocalizacaoLauncher,
     string CaminhoHistoricoConsumo,
     bool HabilitarPollingConsumo = true,
-    Func<TimeSpan, CancellationToken, Task>? AguardarPolling = null);
+    Func<TimeSpan, CancellationToken, Task>? AguardarPolling = null)
+{
+    public AjustesCompartilhados Ajustes { get; init; } = new();
+    public IServicoSistema Sistema { get; init; } = new ServicoSistemaWindows();
+}
 
 public sealed record PaginasCriadas(
     IReadOnlyList<Pagina> Principais,

@@ -169,3 +169,27 @@ internal sealed class VerificadorFalso(IReadOnlyList<ItemDiagnostico> itens) : I
     public Task<IReadOnlyList<ItemDiagnostico>> VerificarAsync(CancellationToken cancellationToken = default)
         => Task.FromResult(itens);
 }
+
+internal sealed class ServicoSistemaFalso : IServicoSistema
+{
+    public List<Uri> Urls { get; } = [];
+    public List<string> Pastas { get; } = [];
+    public string? PastaEscolhida { get; set; }
+    public string? Erro { get; set; }
+
+    public bool AbrirUrl(Uri url, out string? erro)
+    {
+        Urls.Add(url);
+        erro = Erro;
+        return erro is null;
+    }
+
+    public bool AbrirPasta(string pasta, out string? erro)
+    {
+        Pastas.Add(pasta);
+        erro = Erro;
+        return erro is null;
+    }
+
+    public string? EscolherPasta(string titulo, string? pastaInicial = null) => PastaEscolhida;
+}

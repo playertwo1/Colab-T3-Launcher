@@ -8,6 +8,7 @@ using CentralColab.App.Comum;
 using CentralColab.App.Paginas;
 using CentralColab.App.Servicos;
 using CentralColab.Core.Adaptador;
+using CentralColab.Core.Ajustes;
 using CentralColab.Core.Consumo;
 using CentralColab.Core.Diagnostico;
 using CentralColab.Core.Processos;
@@ -81,7 +82,10 @@ public partial class App : Application
             Dialogo: new ServicoDialogoWpf(),
             LocalizacaoLauncher: localizacaoLauncher,
             CaminhoHistoricoConsumo: caminhoHistorico,
-            HabilitarPollingConsumo: true);
+            HabilitarPollingConsumo: true)
+        {
+            Ajustes = new AjustesCompartilhados(new ArmazenamentoAjustes())
+        };
 
         var vm = new PrincipalViewModel(dependencias);
         _viewModel = vm;
