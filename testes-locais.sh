@@ -27,6 +27,10 @@ case "$1" in
   stop) echo "$*" >>"$TEST_ROOT/requests"; rm -f "$TEST_ROOT/vm" ;;
   ssh)
     input="$(cat)"
+    if [[ "$*" == *muse-glimmer-1.5* ]]; then
+      [[ "$*" == *'muse-glimmer-1.5:30b-q4_K 21500 262144 11435 L4'* && "$input" == *'OLLAMA_KV_CACHE_TYPE=q4_0'* && "$input" == *'actual != int(context)'* ]] || exit 1
+      echo MUSE_256K_MOCK
+    fi
     if [[ "$*" == *glm-5.3-flash* ]]; then
       [[ "$input" == *'--engine maya'* && "$input" != *'ollama pull'* ]] || exit 1
       echo 'MAYA_MOCK'
@@ -133,6 +137,11 @@ grep -F 'PRONTO:' "$base/glm" | grep -F 'glm-5.3-flash-uncensored-2.51bpw'
 grep '^new ' "$base/requests" | tail -1 | grep -F -- '--gpu G4'
 grep -Fxq 'new -s rgl-t3-gpu --gpu L4' "$base/requests"
 [ ! -e "$base/vm" ]
+printf 'i\n7\ns\np\ns\n' | MOCK_MODEL=muse-glimmer-1.5:30b-q4_K bash colab-t3.sh > "$base/muse"
+grep -F MUSE_256K_MOCK "$base/muse"
+grep -F 'PRONTO:' "$base/muse" | grep -F 'muse-glimmer-1.5:30b-q4_K'
+grep '^new ' "$base/requests" | tail -1 | grep -F -- '--gpu L4'
+[ ! -e "$base/vm" ]
 touch "$base/reject"
 printf 'i\n3\ns\ns\n' | bash colab-t3.sh > "$base/fail"
 grep -F 'Inicio incompleto.' "$base/fail"
@@ -179,11 +188,13 @@ grep -F 'somente Thinking' "$base/thinking.log" >/dev/null
 PATH="$remote_bin:$PATH" MOCK_REPLY='OK final' bash remote.sh gemma4:test 21500 4096 11435 L4 >"$base/final.log" 2>&1
 grep -F 'Resposta da VM: OK final' "$base/final.log" >/dev/null
 echo 'PASS: inicio, status, parada, falha com limpeza e sessao alheia preservada (simulados).'
-if command -v pwsh.exe >/dev/null 2>&1; then
-  pwsh.exe -NoProfile -File tests/Gui.Integration.Tests.ps1
-elif command -v pwsh >/dev/null 2>&1; then
-  pwsh -NoProfile -File tests/Gui.Integration.Tests.ps1
+ps7=''
+for c in pwsh.exe pwsh; do
+  # Um pwsh sem a pasta Modules abre, mas nao carrega Join-Path nem Add-Type.
+  if command -v "$c" >/dev/null 2>&1 && "$c" -NoProfile -Command 'try { $null = Join-Path a b -ErrorAction Stop } catch { exit 1 }' >/dev/null 2>&1; then ps7="$c"; break; fi
+done
+if [ -n "$ps7" ]; then
+  "$ps7" -NoProfile -ExecutionPolicy Bypass -File tests/Gui.Integration.Tests.ps1
 else
-  echo 'NOT_RUN: testes PowerShell/GUI requerem pwsh.exe no Windows.'
+  echo 'NOT_RUN: testes da GUI antiga exigem um PowerShell 7 completo.'
 fi
-

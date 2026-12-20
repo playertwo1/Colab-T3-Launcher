@@ -11,7 +11,8 @@ $profiles = @(
     [pscustomobject]@{Name='Qwen3-Coder-Next 80B Q4 / H100'; Gpu='H100'; Model='qwen3-coder-next:q4_K_M'; Vram='70 GB+'},
     [pscustomobject]@{Name='Gemma 4 12B Q4 / G4'; Gpu='G4'; Model='gemma4:12b-it-q4_K_M'; Vram='13 GB+'},
     [pscustomobject]@{Name='Qwen3-Coder 30B Q4 / L4'; Gpu='L4'; Model='qwen3-coder:30b-a3b-q4_K_M'; Vram='21500 MiB+'},
-    [pscustomobject]@{Name='GLM-5.3-Flash Uncensored 2.51 bpw / G4 (Maya experimental)'; Gpu='G4'; Model='glm-5.3-flash-uncensored-2.51bpw'; Vram='94000 MiB+'}
+    [pscustomobject]@{Name='GLM-5.3-Flash Uncensored 2.51 bpw / G4 (Maya experimental)'; Gpu='G4'; Model='glm-5.3-flash-uncensored-2.51bpw'; Vram='94000 MiB+'},
+    [pscustomobject]@{Name='Muse Glimmer 1.5 30B Q4 / L4 (256K experimental)'; Gpu='L4'; Model='muse-glimmer-1.5:30b-q4_K'; Vram='21500 MiB+'}
 )
 $form = [Windows.Forms.Form]::new(); $form.Text='Colab no T3 Code'; $form.Size=[Drawing.Size]::new(790,690); $form.MinimumSize=[Drawing.Size]::new(740,620); $form.StartPosition='CenterScreen'
 $form.Font=[Drawing.Font]::new('Segoe UI',10); $form.BackColor=[Drawing.Color]::FromArgb(248,249,251)

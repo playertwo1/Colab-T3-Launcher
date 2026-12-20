@@ -115,6 +115,10 @@ O objeto inclui perfil/modelo, `requested_gpu`, `actual_gpu`, `vram_total_mib`, 
 
 Durante a inicialização, o terminal apresenta em tempo real as fases de alocação/VRAM, download, primeira resposta, diagnóstico CPU/GPU e túnel/API. `PRONTO` só é emitido depois de resposta final não vazia que não comece com `Thinking`, e modelo visível pela API local do Windows. O túnel permanece em `127.0.0.1`; a porta não é publicada na rede.
 
+**Perfil 7: Muse Glimmer 1.5 30B Q4 / L4 (256K experimental).** Use [a variante GGUF Q4](https://ollama.com/library/muse-glimmer-1.5:30b-q4_K) (~19 GB no disco da VM) com [Ollama 0.40.25 ou mais recente](https://github.com/ollama/ollama/releases/tag/v0.40.25). Na VM: 262144 tokens, Flash Attention, cache KV q4_0 e uma requisicao por vez. O launcher exige resposta curta, contexto efetivo e modelo inteiramente na GPU antes de dizer PRONTO. Isso nao valida leitura de um prompt de 256K, nem desempenho no T3. Se nao couber, nao troca de GPU nem reduz o contexto sozinho. Use **Configurar OpenCode** ou **C** e escolha o modelo `ollama/muse-glimmer-1.5:30b-q4_K`. Pare a sessao anterior antes de trocar de perfil.
+
+Para testar diretamente na VM, sem Windows ou T3, envie o [notebook do Muse Glimmer](docs/muse-glimmer-1.5-colab.ipynb) ao Colab e selecione uma L4. Ele valida código, ferramenta simulada e recuperação de marcadores com contexto longo.
+
 **Perfil 5: Qwen3-Coder 30B Q4 na L4.** O modelo ocupa cerca de 19 GB no disco da VM ([tag no Ollama](https://ollama.com/library/qwen3-coder:30b-a3b-q4_K_M)); o contexto inicial e de 4096 tokens.
 
 Perfis e tags estão definidos em `colab-t3.sh`; requisitos de VRAM são checados por `remote.sh` antes do download. Os modelos são baixados para armazenamento temporário da VM. Os tamanhos de contexto configurados são pontos de partida, não garantias para repositórios grandes.

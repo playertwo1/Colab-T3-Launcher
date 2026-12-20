@@ -6,9 +6,14 @@ if /i "%~1"=="C" goto legacy
 if /i "%~1"=="--console" goto legacy
 set "GUI=%~dp0Colab-T3-GUI.ps1"
 if not exist "%GUI%" goto legacy
-set "PS7=pwsh.exe"
-if exist "%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe" set "PS7=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe"
-if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "PS7=%ProgramFiles%\PowerShell\7\pwsh.exe"
+set "PS7="
+call :tentar "%ProgramFiles%\PowerShell\7\pwsh.exe"
+call :tentar "pwsh.exe"
+call :tentar "%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe"
+if not defined PS7 (
+    echo PowerShell 7 completo nao encontrado. A janela antiga precisa dele. Abrindo o menu legado...
+    goto legacy
+)
 "%PS7%" -NoProfile -ExecutionPolicy Bypass -File "%GUI%" -ScriptPath "%~dp0colab-t3.sh"
 set "COLAB_EXIT=%ERRORLEVEL%"
 if "%COLAB_EXIT%"=="0" exit /b 0
@@ -23,3 +28,8 @@ if not "%COLAB_EXIT%"=="0" (
 )
 exit /b %COLAB_EXIT%
 
+rem Aceita somente um PowerShell 7 que carregue os modulos usados pela janela.
+:tentar
+if defined PS7 exit /b 0
+"%~1" -NoProfile -Command "try { $null = Join-Path a b -ErrorAction Stop; Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop } catch { exit 1 }" >nul 2>&1 && set "PS7=%~1"
+exit /b 0

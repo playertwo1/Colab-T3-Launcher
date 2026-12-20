@@ -17,6 +17,7 @@ profile() {
     4) label='Gemma 4 12B Q4 / G4'; gpu=G4; model=gemma4:12b-it-q4_K_M; minimum=13000; ctx=4096 ;;
     5) label='Qwen3-Coder 30B Q4 / L4'; gpu=L4; model=qwen3-coder:30b-a3b-q4_K_M; minimum=21500; ctx=4096 ;;
     6) label='GLM-5.3-Flash Uncensored EXL3 2.51 bpw / G4 96 GB (Maya experimental)'; gpu=G4; model=glm-5.3-flash-uncensored-2.51bpw; minimum=94000; ctx=131072 ;;
+    7) label='Muse Glimmer 1.5 30B Q4 / L4 (256K experimental)'; gpu=L4; model=muse-glimmer-1.5:30b-q4_K; minimum=21500; ctx=262144 ;;
     *) return 1 ;;
   esac
 }
@@ -26,7 +27,7 @@ case "${1:-}" in
     ;;
   --self-test)
     bash -n "$dir/remote.sh" || exit 1
-    for n in 1 2 3 4 5 6; do profile "$n" || exit 1; printf '%s: %s %s %s MiB\n' "$n" "$gpu" "$model" "$minimum"; done
+    for n in 1 2 3 4 5 6 7; do profile "$n" || exit 1; printf '%s: %s %s %s MiB\n' "$n" "$gpu" "$model" "$minimum"; done
     ! profile 9 || exit 1
     echo 'PASS: sintaxe do preparador e perfis; nenhuma GPU iniciada.'
     exit 0 ;;
@@ -170,13 +171,13 @@ json_status() {
     idx_arg="$idx"; label_arg="$label"; model_arg="$model"; requested_arg="$gpu"
     if run_fingerprint >/dev/null && ready >/dev/null 2>&1; then api=true; fi
     if [ "$api" = true ] && ready_record_matches; then is_ready=true; fi
-    if [ -r "$key" ] && telemetry="$("$cli" ssh -s "$name" -i "$key" -- bash -s 2>/dev/null <<'REMOTE'
+    if [ -r "$key" ] && telemetry="$("$cli" ssh -s "$name" -i "$key" -- bash -s "$remoteport" 2>/dev/null <<'REMOTE'
 set +e
 name="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 | tr -d '\r')"
 mem="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -d '[:space:]')"
 if [ -n "$name" ]; then printf 'GPU_NAME=%s\n' "$name"; fi
 if [[ "$mem" =~ ^[0-9]+$ ]]; then printf 'VRAM_MIB=%s\n' "$mem"; fi
-if command -v ollama >/dev/null 2>&1; then printf 'OLLAMA_PS_BEGIN\n'; ollama ps 2>/dev/null; printf 'OLLAMA_PS_END\n'; fi
+if command -v ollama >/dev/null 2>&1; then printf 'OLLAMA_PS_BEGIN\n'; OLLAMA_HOST="127.0.0.1:$1" ollama ps 2>/dev/null; printf 'OLLAMA_PS_END\n'; fi
 REMOTE
 )"; then
       telemetry_status='available'
@@ -323,7 +324,7 @@ menu_start() (
     stop_tunnel
   else
     if read_state; then stop_tunnel; rm -f -- "$state/runtime" "$state/ready" "$state/phase" "$state/remote.log"; fi
-    read -r -p 'Perfil [1-6]: ' idx
+    read -r -p 'Perfil [1-7]: ' idx
     idx="${idx%$'\r'}"
     profile "$idx" || { echo 'Perfil invalido.'; exit 1; }
     echo "$label pode consumir unidades do Colab enquanto a VM estiver ligada."
@@ -431,7 +432,7 @@ while true; do
   cmd="${cmd%$'\r'}"
   case "$cmd" in
     I|i)
-      for n in 1 2 3 4 5 6; do profile "$n"; echo "$n. $label"; done
+      for n in 1 2 3 4 5 6 7; do profile "$n"; echo "$n. $label"; done
       if ensure_auth "$mode"; then menu_start || echo 'Inicio nao concluido.'; fi ;;
     V|v) ensure_auth "$mode" && menu_status ;;
     P|p) ensure_auth "$mode" && menu_stop ;;

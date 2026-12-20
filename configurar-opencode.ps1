@@ -48,6 +48,7 @@ $ollama = [ordered]@{
         'gemma4:12b-it-q4_K_M'=@{name='Gemma 4 12B Q4 (Colab G4)'}
         'qwen3-coder:30b-a3b-q4_K_M'=@{name='Qwen3-Coder 30B Q4 (Colab L4)'}
         'glm-5.3-flash-uncensored-2.51bpw'=@{name='GLM-5.3-Flash Uncensored (Colab G4 / Maya)';limit=@{context=131072;output=8192}}
+        'muse-glimmer-1.5:30b-q4_K'=@{name='Muse Glimmer 1.5 30B Q4 / L4 (256K experimental)';limit=@{context=262144;output=8192}}
     }
 }
 $existing = Test-Path -LiteralPath $json

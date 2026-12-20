@@ -40,3 +40,13 @@ Thumbs.db
 Desktop.ini
 .vscode/
 .idea/
+
+# Compilacao do aplicativo Windows e artefatos locais
+bin/
+obj/
+TestResults/
+artefatos/
+
+# Material privado nunca entra neste repositorio
+privado/
+duas-vms-colab*.zip
