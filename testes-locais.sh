@@ -3,6 +3,7 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 bash -n colab-t3.sh remote.sh
 bash -n remote.sh
+bash -n remote-maya.sh
 bash colab-t3.sh --self-test
 base="$(mktemp -d)"
 export HOME="$base/home"
@@ -15,10 +16,21 @@ cat > "$HOME/.local/bin/colab" <<'MOCK'
 case "$1" in
   usage) echo 'Saldo: simulado' >>"$TEST_ROOT/usage-calls"; echo 'Current balance: 100 UC'; echo 'Usage rate: 1.2 UC/hour'; echo 'Active assignments: 1' ;;
   sessions) [ "${FAIL_SESSIONS:-0}" = 1 ] && exit 41; echo '[projeto-alheio]'; [ ! -f "$TEST_ROOT/vm" ] || echo '[rgl-t3-gpu]' ;;
-  new) echo "$*" >>"$TEST_ROOT/requests"; touch "$TEST_ROOT/vm" ;;
+  new)
+    echo "$*" >>"$TEST_ROOT/requests"
+    if [ -f "$TEST_ROOT/http" ]; then
+      echo "Backend returned HTTP $(cat "$TEST_ROOT/http") while allocating L4" >&2
+      if [ -f "$TEST_ROOT/repeat" ]; then rm "$TEST_ROOT/repeat"; else rm "$TEST_ROOT/http"; fi
+      exit 1
+    fi
+    touch "$TEST_ROOT/vm" ;;
   stop) echo "$*" >>"$TEST_ROOT/requests"; rm -f "$TEST_ROOT/vm" ;;
   ssh)
     input="$(cat)"
+    if [[ "$*" == *glm-5.3-flash* ]]; then
+      [[ "$input" == *'--engine maya'* && "$input" != *'ollama pull'* ]] || exit 1
+      echo 'MAYA_MOCK'
+    fi
     if [[ "$input" == *"GPU_NAME=%s"* ]]; then
       printf 'GPU_NAME=Mock NVIDIA L4\nVRAM_MIB=23034\nOLLAMA_PS_BEGIN\nNAME ID SIZE PROCESSOR UNTIL\ngemma4:26b-a4b-it-q4_K_M abc 16 GiB 100%% GPU 4 minutes from now\nOLLAMA_PS_END\n'
     else
@@ -39,9 +51,30 @@ MOCK
 cat > "$HOME/.local/bin/curl.exe" <<'MOCK'
 #!/usr/bin/env bash
 [ -f "$TEST_ROOT/tunnel" ] || exit 7
-echo '{"data":[{"id":"gemma4:26b-a4b-it-q4_K_M"}]}'
+printf '{"data":[{"id":"%s"}]}\n' "${MOCK_MODEL:-gemma4:26b-a4b-it-q4_K_M}"
 MOCK
+printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/ss"
 chmod +x "$HOME/.local/bin/"*
+printf '403' > "$base/http"
+printf 'i\n1\ns\n' | bash colab-t3.sh > "$base/403"
+[ "$(wc -l < "$base/requests")" = 1 ]
+printf '503' > "$base/http"
+if { printf '1\ns\n'; sleep 1; printf P; } | bash colab-t3.sh --gui-start > "$base/cancel"; then exit 1; fi
+grep -F 'Reserva cancelada' "$base/cancel"
+[ "$(wc -l < "$base/requests")" = 2 ]
+printf '503' > "$base/http"
+touch "$base/repeat"
+sed 's/if cancel_requested 1; then/if cancel_requested 0; then/' colab-t3.sh > "$base/fast.sh"
+cp remote.sh "$base/"
+printf 'i\n1\ns\np\ns\n' | bash "$base/fast.sh" > "$base/retry"
+grep -F 'tentativa 3' "$base/retry"
+[ "$(grep -Fc 'Nova tentativa em 30s.' "$base/retry")" = 2 ]
+grep -F 'PRONTO:' "$base/retry"
+[ "$(grep -c '^new ' "$base/requests")" = 5 ]
+echo 'PASS: HTTP 403 sem retry, cancelamento e dois 503 com intervalo fixo de 30s (simulado).'
+if printf '1\ns\nP' | bash colab-t3.sh --gui-start > "$base/cancel-success"; then exit 1; fi
+grep -F 'VM deste lancador confirmada' "$base/cancel-success"
+[ ! -f "$base/vm" ]
 printf 'i\n1\ns\nv\np\ns\n' | bash colab-t3.sh > "$base/log"
 grep -F 'PRONTO:' "$base/log"
 grep -F 'API Windows: PASS' "$base/log"
@@ -53,6 +86,15 @@ sleep 0.4
 [ ! -e "$base/tunnel" ]
 printf 'i\n1\ns\n' | bash colab-t3.sh > "$base/start-for-json.log"
 grep -F 'PRONTO:' "$base/start-for-json.log" >/dev/null
+(
+  exec 7>"$HOME/.local/state/colab-t3/menu.lock"
+  flock -n 7
+  bash colab-t3.sh --status-json | grep -q '"session_listed": true'
+  bash colab-t3.sh --stop | grep -F 'VM deste lancador confirmada'
+  [ ! -f "$base/vm" ]
+)
+echo 'PASS: status e parada com a trava de inicio ocupada.'
+printf 'i\n1\ns\n' | bash colab-t3.sh > "$base/restart-for-json.log"
 before_usage="$(wc -l < "$base/usage-calls" 2>/dev/null || echo 0)"
 bash colab-t3.sh --status-json > "$base/status.json"
 python3 - "$base/status.json" <<'PY'
@@ -82,6 +124,15 @@ import json,sys
 s=json.load(open(sys.argv[1]))
 assert s['state']=='stopped' and s['session_listed'] is False
 PY
+: > "$base/requests"
+printf 'i\n5\ns\np\ns\n' | MOCK_MODEL='qwen3-coder:30b-a3b-q4_K_M' bash colab-t3.sh > "$base/qwen30"
+grep -F 'PRONTO:' "$base/qwen30" | grep -F 'qwen3-coder:30b-a3b-q4_K_M'
+printf 'i\n6\ns\np\ns\n' | MOCK_MODEL=glm-5.3-flash-uncensored-2.51bpw bash colab-t3.sh > "$base/glm"
+grep -F MAYA_MOCK "$base/glm"
+grep -F 'PRONTO:' "$base/glm" | grep -F 'glm-5.3-flash-uncensored-2.51bpw'
+grep '^new ' "$base/requests" | tail -1 | grep -F -- '--gpu G4'
+grep -Fxq 'new -s rgl-t3-gpu --gpu L4' "$base/requests"
+[ ! -e "$base/vm" ]
 touch "$base/reject"
 printf 'i\n3\ns\ns\n' | bash colab-t3.sh > "$base/fail"
 grep -F 'Inicio incompleto.' "$base/fail"

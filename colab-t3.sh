@@ -15,6 +15,8 @@ profile() {
     2) label='Gemma 4 26B Q8 / A100'; gpu=A100; model=gemma4:26b-a4b-it-q8_0; minimum=35000; ctx=4096 ;;
     3) label='Qwen3-Coder-Next 80B Q4 / H100'; gpu=H100; model=qwen3-coder-next:q4_K_M; minimum=70000; ctx=8192 ;;
     4) label='Gemma 4 12B Q4 / G4'; gpu=G4; model=gemma4:12b-it-q4_K_M; minimum=13000; ctx=4096 ;;
+    5) label='Qwen3-Coder 30B Q4 / L4'; gpu=L4; model=qwen3-coder:30b-a3b-q4_K_M; minimum=21500; ctx=4096 ;;
+    6) label='GLM-5.3-Flash Uncensored EXL3 2.51 bpw / G4 96 GB (Maya experimental)'; gpu=G4; model=glm-5.3-flash-uncensored-2.51bpw; minimum=94000; ctx=131072 ;;
     *) return 1 ;;
   esac
 }
@@ -24,7 +26,7 @@ case "${1:-}" in
     ;;
   --self-test)
     bash -n "$dir/remote.sh" || exit 1
-    for n in 1 2 3 4; do profile "$n" || exit 1; printf '%s: %s %s %s MiB\n' "$n" "$gpu" "$model" "$minimum"; done
+    for n in 1 2 3 4 5 6; do profile "$n" || exit 1; printf '%s: %s %s %s MiB\n' "$n" "$gpu" "$model" "$minimum"; done
     ! profile 9 || exit 1
     echo 'PASS: sintaxe do preparador e perfis; nenhuma GPU iniciada.'
     exit 0 ;;
@@ -33,27 +35,64 @@ for bin in colab curl ssh flock python3 ss; do
   command -v "$bin" >/dev/null || { echo "Falta $bin no Ubuntu."; exit 1; }
 done
 cli="$(command -v colab)"
-if [ "${1:-}" != --bus ] && [ "${1:-}" != --status-json ] && [ -x "$HOME/.local/share/uv/tools/google-colab-cli/bin/python" ]; then
+if [ "${1:-}" != --bus ] && [ "${1:-}" != --stop ] && [ "${1:-}" != --status-json ] && [ -x "$HOME/.local/share/uv/tools/google-colab-cli/bin/python" ]; then
   python="$HOME/.local/share/uv/tools/google-colab-cli/bin/python"
-  if ! "$python" -c 'import secretstorage as s; b=s.dbus_init(); assert s.check_service_availability(b); assert not s.get_default_collection(b).is_locked()' >/dev/null 2>&1; then
+  if ! timeout 3 "$python" -c 'import secretstorage as s; b=s.dbus_init(); raise SystemExit(int(s.Collection(b).is_locked()))' >/dev/null 2>&1; then
     command -v gnome-keyring-daemon >/dev/null && command -v dbus-run-session >/dev/null ||
       { echo 'Instale gnome-keyring e dbus no Ubuntu; consulte README.'; exit 1; }
     exec dbus-run-session -- bash "$dir/colab-t3.sh" --bus
   fi
 fi
 auth_ready=0
+keyring_state() {
+  timeout 2 "$HOME/.local/share/uv/tools/google-colab-cli/bin/python" -c '
+import secretstorage as s
+try:
+    bus = s.dbus_init()
+    if s.check_service_availability(bus):
+        print("locked" if s.Collection(bus).is_locked() else "unlocked")
+    else:
+        print("unavailable")
+except Exception:
+    print("unavailable")
+' 2>/dev/null
+}
 ensure_auth() {
   [ "$auth_ready" = 0 ] || return 0
   if [ "${1:-}" = --bus ]; then
-    local vault
-    printf 'Senha do cofre do Ubuntu (nao e a do Google): ' >&2
-    read -rs vault || { echo; echo 'Sem entrada; abra em um terminal normal.'; return 1; }
-    echo
-    printf '%s' "$vault" | gnome-keyring-daemon --unlock || return 1
-    unset vault
-    "$HOME/.local/share/uv/tools/google-colab-cli/bin/python" -c \
-      'import secretstorage as s; b=s.dbus_init(); assert s.check_service_availability(b); assert not s.get_default_collection(b).is_locked()' ||
-      { echo 'O cofre nao abriu. Confira a senha e tente novamente.'; return 1; }
+    local vault vault_state attempt
+    # On the private bus, probing Secret Service first can activate a locked daemon.
+    if [ "$auth_ready" = 0 ]; then
+      # The GUI pipes menu choices, never a keyring password.
+      if [ ! -t 0 ]; then
+        echo 'Cofre sem desbloqueio confirmado. Abra Colab-T3.bat --legacy e use V para verificar o acesso nesse terminal.' >&2
+        exit 1
+      fi
+      printf 'Senha do cofre do Ubuntu (a usada para criar o cofre, nao a do Google; nada aparece ao digitar): ' >&2
+      IFS= read -rs vault || { echo; echo 'Sem entrada; abra em um terminal normal.'; return 1; }
+      echo
+      vault="${vault%$'\r'}"
+      export GNOME_KEYRING_CONTROL
+      GNOME_KEYRING_CONTROL="$(mktemp -d)" || { unset vault; return 1; }
+      if ! printf '%s' "$vault" | gnome-keyring-daemon --unlock -C "$GNOME_KEYRING_CONTROL" >/dev/null 2>&1; then
+        unset vault
+        echo 'O Ubuntu nao conseguiu pedir o desbloqueio do cofre. Reabra o menu e tente de novo.'
+        return 1
+      fi
+      unset vault
+      gnome-keyring-daemon --start --components=secrets -C "$GNOME_KEYRING_CONTROL" >/dev/null 2>&1 ||
+        { echo 'Servico do cofre indisponivel. Reabra o menu.'; return 1; }
+      for attempt in 1 2 3 4 5; do
+        vault_state="$(keyring_state)"
+        [ "$vault_state" = unlocked ] && break
+        sleep 0.3
+      done
+      case "$vault_state" in
+        unlocked) ;;
+        locked) echo 'O cofre continua bloqueado. Reabra o menu antes de tentar novamente.'; exit 1 ;;
+        *) echo 'Servico do cofre indisponivel nesta sessao. Reabra o Colab-T3.bat --legacy e tente novamente.'; return 1 ;;
+      esac
+    fi
   fi
   if [ "${1:-}" = --status-json ]; then echo 'Status sem consulta de saldo/consumo; usando colab sessions.' >&2
   else echo 'Saldo/consumo nao consultado automaticamente. O CLI pode autenticar ao listar ou operar sessoes.'; fi
@@ -63,8 +102,6 @@ mode="${1:-}"
 
 umask 077
 mkdir -p "$state" || exit 1
-exec 9>"$state/menu.lock"
-flock -n 9 || { echo 'O lancador ja esta aberto em outra janela.'; exit 1; }
 run_fingerprint() {
   local id cmd
   [ -f "$state/tunnel.pid" ] || return 1
@@ -95,7 +132,9 @@ write_phase() { printf '%s\n' "$1" > "$state/phase"; }
 record_ready() { printf '%s %s\n' "$alias" "$model" > "$state/ready"; write_phase ready; }
 run_remote_setup() {
   local rc latest
-  "$cli" ssh -s "$name" -i "$key" -- bash -s "$model" "$minimum" "$ctx" "$remoteport" "$gpu" < "$dir/remote.sh" | tee "$state/remote.log"
+  local script=remote.sh
+  if [ "$idx" = 6 ]; then script=remote-maya.sh; fi
+  "$cli" ssh -s "$name" -i "$key" -- bash -s "$model" "$minimum" "$ctx" "$remoteport" "$gpu" < "$dir/$script" | tee "$state/remote.log"
   rc=${PIPESTATUS[0]}
   latest="$(grep '^Fase:' "$state/remote.log" | tail -n 1)" || :
   [ -z "$latest" ] || write_phase "$latest"
@@ -168,7 +207,11 @@ print(json.dumps({
 }, ensure_ascii=False))
 PY
 }
-close_confirmed() {
+close_confirmed() (
+  exec 8>"$state/stop.lock"
+  flock -n 8 || { echo 'Parada ja em andamento. Consulte o status.'; return 1; }
+  local expected="$alias"
+  read_state && [ "$alias" = "$expected" ] || { echo 'Registro mudou. Confira o status.'; return 1; }
   local ls
   ls="$(list_sessions)" || return 1
   if has_ours "$ls"; then
@@ -179,8 +222,70 @@ close_confirmed() {
   stop_tunnel
   rm -f -- "$state/runtime" "$state/ready" "$state/phase" "$state/remote.log"
   echo 'VM deste lancador confirmada fora da lista de sessoes.'
+)
+cancel_requested() {
+  local key rc
+  if [ -t 0 ] || [ "$mode" = --gui-start ]; then
+    if IFS= read -rsn1 -t "$1" key; then
+      [[ "$key" == [pP] ]]
+    else
+      rc=$?
+      (( rc == 1 )) # EOF: launcher closed
+    fi
+  else
+    sleep "$1"
+    return 1
+  fi
+}
+reserve_gpu() {
+  local attempt=1 delay=30 deadline=$((SECONDS+1800)) pid result cancelled=0 remaining
+  while :; do
+    if (( attempt > 1 )); then
+      ls="$(list_sessions)" || return 1
+      if has_ours "$ls"; then
+        echo 'Sessao encontrada apos falha. Nao vou repetir nem encerrar uma sessao sem confirmacao de origem.'
+        return 1
+      fi
+      if (( SECONDS >= deadline )); then echo 'Limite de 30 min atingido.'; return 1; fi
+      if cancel_requested 0.05; then echo 'Reserva cancelada.'; return 1; fi
+    fi
+    echo "Reserva $gpu | tentativa $attempt | P cancela as tentativas."
+    result="$(mktemp)" || return 1
+    COLAB_CLI_ASSIGN_RETRIES=0 "$cli" new -s "$name" --gpu "$gpu" >"$result" 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+      if cancel_requested 0.25; then
+        cancelled=1
+        echo 'Cancelamento solicitado. Aguardando resultado para nao deixar VM ligada.'
+        break
+      fi
+    done
+    if wait "$pid"; then
+      cat "$result"; rm -f -- "$result"
+      created=1
+      printf '%s %s\n' "$idx" "$alias" > "$state/runtime" || return 1
+      if (( cancelled )) || cancel_requested 0.05; then echo 'Reserva cancelada.'; return 1; fi
+      return 0
+    fi
+    cat "$result"
+    if (( cancelled )) || ! grep -Eiq 'HTTP[[:space:]]+503([^0-9]|$)' "$result"; then
+      rm -f -- "$result"
+      echo 'Sem novas tentativas. Confira as sessoes com V.'
+      return 1
+    fi
+    rm -f -- "$result"
+    remaining=$((deadline-SECONDS))
+    if (( remaining <= delay )); then echo 'Limite de repeticao de 30 min. Confira as sessoes com V.'; return 1; fi
+    echo "HTTP 503 | $gpu indisponivel. Nova tentativa em ${delay}s. Pressione P para cancelar."
+    for ((remaining=delay; remaining>0; remaining--)); do
+      if cancel_requested 1; then echo 'Reserva cancelada. Confira as sessoes com V.'; return 1; fi
+    done
+    attempt=$((attempt+1))
+  done
 }
 menu_start() (
+  exec 9>"$state/menu.lock"
+  flock -n 9 || { echo 'Inicio em andamento. Status e Parar seguem disponiveis.'; exit 1; }
   local idx alias ls created=0 can_exit=0 t args
   # Subshell: cleanup somente para VM criada nesta tentativa e se o start falhar.
   cleanup() {
@@ -204,6 +309,7 @@ menu_start() (
     if run_fingerprint >/dev/null; then
       run_remote_setup || { echo 'A VM reaproveitada segue ativa. Use P se nao for usar.'; exit 1; }
       for t in {1..600}; do
+        [ -f "$state/runtime" ] || exit 1
         if run_fingerprint >/dev/null && ready 2>/dev/null; then
           record_ready || { echo 'Nao consegui registrar a validacao final.'; exit 1; }
           echo "PRONTO: resposta da VM + API Windows | $model | http://127.0.0.1:$port/v1"
@@ -217,20 +323,16 @@ menu_start() (
     stop_tunnel
   else
     if read_state; then stop_tunnel; rm -f -- "$state/runtime" "$state/ready" "$state/phase" "$state/remote.log"; fi
-    read -r -p 'Perfil [1-4]: ' idx
+    read -r -p 'Perfil [1-6]: ' idx
     idx="${idx%$'\r'}"
     profile "$idx" || { echo 'Perfil invalido.'; exit 1; }
     echo "$label pode consumir unidades do Colab enquanto a VM estiver ligada."
-    read -r -p 'Reservar essa GPU? [s/N] ' t
+    read -r -p 'Reservar essa GPU com retry de 503 por ate 30 min (P cancela)? [s/N] ' t
     t="${t%$'\r'}"
     [[ "$t" == [sS] ]] || exit 0
     alias="rgl-t3-$(date +%s)-$RANDOM"
-    if ! COLAB_CLI_ASSIGN_RETRIES=0 "$cli" new -s "$name" --gpu "$gpu"; then
-      echo 'Falhou a reserva. Sem troca automatica de GPU. Confira as sessoes antes de repetir.'
-      exit 1
-    fi
-    created=1
-    printf '%s %s\n' "$idx" "$alias" > "$state/runtime" || exit 1
+    reserve_gpu || exit 1
+    echo 'Reserva confirmada. Preparando VM.'
     write_phase 'reserva confirmada; preparando VM'
   fi
   rm -f -- "$state/ready"
@@ -245,17 +347,36 @@ menu_start() (
   if [ ! -f "$key" ]; then ssh-keygen -t ed25519 -f "$key" || exit 1; fi
   if [ ! -f "$key.pub" ]; then echo "Falta a parte publica em $key.pub."; exit 1; fi
   run_remote_setup || exit 1
+  [ -f "$state/runtime" ] || exit 1
   args=(-i "$key" -o IdentitiesOnly=yes -o "HostKeyAlias=$alias" -o "UserKnownHostsFile=$state/known_hosts"
         -o "ProxyCommand=$cli ssh --proxy-mode -s $name -i $key" -o ConnectTimeout=20
         -o ServerAliveInterval=20 -o ServerAliveCountMax=3)
   echo 'O SSH pode pedir confirmacao da chave ao conectar pela primeira vez a esta VM.'
   write_phase 'validando chave SSH e abrindo tunel loopback'
-  ssh "${args[@]}" -o StrictHostKeyChecking=ask root@colab true || exit 1
+  if [ "$mode" = --gui-start ]; then
+    # GUI pipes cannot display /dev/tty prompts. Pin the VM key from the
+    # authenticated Colab session, never replace an existing binding.
+    local host_pub
+    if ! ssh-keygen -F "$alias" -f "$state/known_hosts" >/dev/null 2>&1; then
+      echo 'Consultando chave publica da VM pelo Colab...'
+      host_pub="$(timeout 30 "$cli" ssh -s "$name" -i "$key" -- cat /etc/ssh/ssh_host_ed25519_key.pub </dev/null)" || exit 1
+      [[ "$host_pub" != *$'\n'* && "$host_pub" =~ ^ssh-ed25519[[:space:]]+([A-Za-z0-9+/=]+) ]] ||
+        { echo 'Chave SSH inesperada. Conexao recusada.'; exit 1; }
+      host_pub="ssh-ed25519 ${BASH_REMATCH[1]}"
+      ssh-keygen -lf - <<<"$host_pub" || exit 1
+      printf '%s %s\n' "$alias" "$host_pub" >> "$state/known_hosts" || exit 1
+    fi
+    args+=(-o BatchMode=yes -o HostKeyAlgorithms=ssh-ed25519)
+    ssh "${args[@]}" -o StrictHostKeyChecking=yes root@colab true </dev/null || exit 1
+  else
+    ssh "${args[@]}" -o StrictHostKeyChecking=ask root@colab true || exit 1
+  fi
   nohup ssh "${args[@]}" -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes \
     -N -L "127.0.0.1:$port:127.0.0.1:$remoteport" root@colab </dev/null >"$state/tunnel.log" 2>&1 9>&- &
   printf '%s\n' "$!" > "$state/tunnel.pid"
   write_phase 'tunel loopback aberto; aguardando API Windows'
   for t in {1..600}; do
+    [ -f "$state/runtime" ] || exit 1
     if run_fingerprint >/dev/null && ready 2>/dev/null; then
       record_ready || { echo 'Nao consegui registrar a validacao final.'; exit 1; }
       echo "PRONTO: resposta da VM + API Windows | $model | http://127.0.0.1:$port/v1"
@@ -301,6 +422,8 @@ menu_configure() {
   "$winps" -NoProfile -File "$conf"
 }
 while true; do
+  if [ "$mode" = --stop ]; then menu_stop; exit $?; fi
+  if [ "$mode" = --gui-start ]; then ensure_auth "$mode" && menu_start; exit $?; fi
   if [ "$mode" = --status-json ]; then json_status; exit $?; fi
   printf '\n=== Colab no T3 Code ===\n[I] Iniciar  [V] Ver status  [P] Parar  [C] Configurar OpenCode  [S] Sair\n'
   printf '> '
@@ -308,7 +431,7 @@ while true; do
   cmd="${cmd%$'\r'}"
   case "$cmd" in
     I|i)
-      for n in 1 2 3 4; do profile "$n"; echo "$n. $label"; done
+      for n in 1 2 3 4 5 6; do profile "$n"; echo "$n. $label"; done
       if ensure_auth "$mode"; then menu_start || echo 'Inicio nao concluido.'; fi ;;
     V|v) ensure_auth "$mode" && menu_status ;;
     P|p) ensure_auth "$mode" && menu_stop ;;

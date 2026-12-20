@@ -1,5 +1,37 @@
 # Colab-T3 Launcher
 
+## Usar a VM como máquina externa pelo MCP
+
+Inicie a VM normalmente pelo launcher. Ative a integração local com PowerShell 7 na pasta do projeto.
+
+```powershell
+./configurar-opencode.ps1 -AtivarMcp
+```
+
+Reabra a sessão do OpenCode no T3 para carregar o MCP `colab-t3`. Ele oferece `colab_status`, `colab_python` e `colab_testar_historico`. Requer `uv` no Windows e acesso autenticado ao Colab no Ubuntu WSL. Para outro agente com MCP stdio, configure o comando `uv run --script <caminho-absoluto>/colab_mcp.py`.
+
+1. Chame `colab_status` para conferir se a VM registrada está ativa.
+2. Chame `colab_python` com `contador = 40`, depois com `contador += 2; print(contador)`. A segunda chamada deve imprimir 42 quando o mesmo kernel permanece ativo.
+3. Use `/content` para arquivos de trabalho. Assuma que a VM e o kernel são temporários. Guarde resultados importantes fora da VM antes de encerrá-la.
+
+O MCP executa Python com os privilégios do kernel remoto. Autorize somente agentes e código de confiança e envie apenas dados que possam ir ao Colab. O launcher continua controlando criação e parada. Um timeout do cliente pode deixar o cálculo remoto em execução.
+
+O modo padrão usa OAuth2 no WSL. Se o cofre só estiver desbloqueado no D-Bus privado do launcher, o processo MCP pode não ter acesso. Com ADC já configurado para a **mesma conta** da VM, use `./configurar-opencode.ps1 -AtivarMcp -McpAdc`. Consulte a [skill oficial do operador Colab](https://github.com/googlecolab/google-colab-cli/blob/main/skills/colab-operator/SKILL.md) para a configuração de ADC. O MCP não importa nem exporta credenciais.
+
+### Histórico da conversa
+
+Variáveis e arquivos do kernel, histórico no T3 e contexto da inferência são estados distintos. A API de chat usa o array `messages` de cada requisição. Continue na mesma conversa do T3. Para diagnosticar, chame `colab_testar_historico` com a tag ativa. Essa sonda envia dois pedidos sintéticos e inclui os turnos anteriores no segundo. Se ela passar e o mesmo exercício falhar numa conversa curta do T3, investigue o histórico enviado pelo cliente. Em conversas longas, confira a compactação e o limite do perfil. O configurador informa ao OpenCode os limites de 4K, 8K ou 131K dos perfis existentes, preservando limites já definidos.
+
+Os forks [SebastianGilPinzon](https://github.com/SebastianGilPinzon/colab-mcp) e [cool-colab-mcp](https://github.com/henrik253/cool-colab-mcp) atuam sobre notebooks conectados pelo navegador. A integração deste launcher usa o kernel da VM da CLI e anuncia as ferramentas desde a conexão stdio.
+
+## Perfil 6 · GLM-5.3-Flash Uncensored na G4 (experimental)
+
+Escolha o sexto perfil na janela ou no menu I. Atualize o OpenCode em Configurar OpenCode ou C. No T3 escolha OpenCode e o modelo `ollama/glm-5.3-flash-uncensored-2.51bpw`. O prefixo identifica o provedor local compartilhado. Este perfil usa [Project Maya v1.1.74](https://github.com/mw00/project-maya/tree/v1.1.74) em vez de Ollama na VM. O endpoint Windows continua em `http://127.0.0.1:18100/v1`. Pare a sessão anterior antes de trocar o perfil.
+
+Configuração inspirada no [launcher de referência](https://github.com/alesha-pro/tools/tree/main/colab-g4-glm53). Usa [EXL3 2,51 bpw](https://huggingface.co/MikeRoz/GLM-5.3-Flash-Uncensored-2.51bpw-h6-exl3), DFlash2, KV k8v4 e contexto de 131072 tokens. Requer G4 Blackwell 96 GB, sm_120. Compilar e baixar mais de 100 GB na VM pode consumir tempo e UC antes da primeira resposta. Sem troca automática de GPU. A divisão CPU/GPU do Ollama não se aplica ao Maya. Validação real de compilação, memória, resposta e ferramentas do T3 pendente.
+
+Após cada HTTP 503, o launcher aguarda 30 segundos antes de tentar reservar a mesma GPU novamente, por até 30 minutos. No terminal pressione **P** sem Enter ou use **Cancelar** na janela durante a reserva. Uma solicitação já enviada precisa terminar para que o launcher possa encerrar uma VM recém-criada. Confira **V** se houver dúvida. Outros erros não ativam repetição.
+
 Launcher Windows para usar modelos Ollama em uma VM temporária do Google Colab como provedor OpenCode no T3 Code. O OpenCode, as skills, os repositórios e os testes de código permanecem no PC; somente prompts e contexto enviados ao modelo chegam à VM. Use dados públicos ou sintéticos.
 
 > **Estado:** o launcher verifica GPU alocada, VRAM e divisão informada pelo Ollama; disponibilidade e desempenho dependem do Colab.
@@ -25,6 +57,8 @@ O objeto inclui perfil/modelo, `requested_gpu`, `actual_gpu`, `vram_total_mib`, 
 
 Durante a inicialização, o terminal apresenta em tempo real as fases de alocação/VRAM, download, primeira resposta, diagnóstico CPU/GPU e túnel/API. `PRONTO` só é emitido depois de resposta final não vazia que não comece com `Thinking`, e modelo visível pela API local do Windows. O túnel permanece em `127.0.0.1`; a porta não é publicada na rede.
 
+**Perfil 5: Qwen3-Coder 30B Q4 na L4.** O modelo ocupa cerca de 19 GB no disco da VM ([tag no Ollama](https://ollama.com/library/qwen3-coder:30b-a3b-q4_K_M)); o contexto inicial e de 4096 tokens.
+
 Perfis e tags estão definidos em `colab-t3.sh`; requisitos de VRAM são checados por `remote.sh` antes do download. Os modelos são baixados para armazenamento temporário da VM. Os tamanhos de contexto configurados são pontos de partida, não garantias para repositórios grandes.
 
 ## Configuração manual
@@ -42,7 +76,8 @@ Se o script **C** detectar conflito, localize a configuração com `opencode deb
         "gemma4:26b-a4b-it-q4_K_M": { "name": "Gemma 4 26B Q4 (Colab L4)" },
         "gemma4:26b-a4b-it-q8_0": { "name": "Gemma 4 26B Q8 (Colab A100)" },
         "qwen3-coder-next:q4_K_M": { "name": "Qwen3-Coder-Next 80B (Colab H100)" },
-        "gemma4:12b-it-q4_K_M": { "name": "Gemma 4 12B Q4 (Colab G4)" }
+        "gemma4:12b-it-q4_K_M": { "name": "Gemma 4 12B Q4 (Colab G4)" },
+        "qwen3-coder:30b-a3b-q4_K_M": { "name": "Qwen3-Coder 30B Q4 (Colab L4)" }
       }
     }
   }

@@ -47,7 +47,7 @@ Assert-True ($view.Info -match 'Ollama CPU/GPU: gemma4:26b abc 16 GiB 100% GPU')
 Assert-True ((Get-ColabPhaseFromLine 'Falha de alocação: VRAM insuficiente') -match 'falha') 'falha exibida como fase'
 
 $gui = Get-Content -Raw (Join-Path $root 'Colab-T3-GUI.ps1')
-Assert-True ($gui.Contains('BeginOutputReadLine') -and $gui.Contains('BeginErrorReadLine')) 'GUI lê stdout/stderr incrementalmente'
+Assert-True ($gui.Contains('StandardOutput.ReadLineAsync') -and $gui.Contains('StandardError.ReadLineAsync')) 'GUI lê stdout/stderr incrementalmente'
 Assert-True (-not $gui.Contains('ReadToEndAsync')) 'GUI não espera o processo terminar para renderizar fases'
 Assert-True ($gui.Contains("@('--status-json')")) 'Atualizar chama endpoint JSON sem usage/login deliberado'
 Assert-True ($gui.Contains('refreshAfterStart')) 'GUI atualiza status/horário após o start terminar'
