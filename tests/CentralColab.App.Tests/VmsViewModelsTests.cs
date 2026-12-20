@@ -229,8 +229,8 @@ public sealed class VmsViewModelsTests : IDisposable
         Directory.CreateDirectory(pastaEstado);
         await File.WriteAllTextAsync(Path.Combine(pastaEstado, LeitorRelatorioMidia.NomeArquivoConversao), string.Join('\n',
         [
-            """{"ok":true,"destino":"ok.mkv","tamanho_antes":1048576,"tamanho_depois":524288,"legenda_pt_br":true}""",
-            """{"ok":false,"destino":"fail.mkv","erro":"erro teste","legenda_pt_br":false}""",
+            """{"ok":true,"destino":"ok.mkv","tamanho_antes":1048576,"tamanho_depois":524288,"legenda_pt_br":{"fonte":"existente"}}""",
+            """{"ok":false,"destino":"fail.mkv","erro":"erro teste","legenda_pt_br":{"fonte":null}}""",
             """{"ok":true,"destino":"trunc"""
         ]));
 
@@ -240,16 +240,16 @@ public sealed class VmsViewModelsTests : IDisposable
 
         await vm.AtualizarAsync();
 
-        Assert.Equal("Desconhecido", vm.Itens.First(i => i.Titulo == "Item atual").Detalhe);
+        Assert.Equal("Nenhum item em conversão", vm.Itens.First(i => i.Titulo == "Item atual").Detalhe);
         Assert.Equal("Desconhecido", vm.Itens.First(i => i.Titulo == "Encoder").Detalhe);
         Assert.Equal("Desconhecido", vm.Itens.First(i => i.Titulo == "Totais da VM").Detalhe);
         Assert.Equal("1", vm.ConvertidosTexto);
         Assert.Equal("1", vm.FalhasTexto);
-        Assert.Equal("1", vm.SemLegendaTexto);
+        Assert.Equal("0", vm.SemLegendaTexto);
         Assert.Equal("Desconhecido", vm.ConflitosTexto);
         Assert.Contains("512,0 KB", vm.EconomiaTexto, StringComparison.Ordinal);
         Assert.True(vm.TemLinhasIlegiveis);
-        Assert.Equal(2, vm.Problemas.Count);
+        Assert.Equal(TipoProblemaMidia.Falha, Assert.Single(vm.Problemas).Tipo);
     }
 
     [Fact]

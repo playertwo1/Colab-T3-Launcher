@@ -18,6 +18,7 @@ public sealed class MidiaViewModel : PaginaVmBase
     private string _economiaTexto = TextoDesconhecido;
     private string _linhasIlegiveisTexto = string.Empty;
     private string? _avisoRelatorio;
+    private string _textoSemProblemas = "Relatório ainda não lido.";
 
     public MidiaViewModel(
         AjustesCompartilhados ajustes,
@@ -118,6 +119,12 @@ public sealed class MidiaViewModel : PaginaVmBase
 
     public bool TemProblemas => Problemas.Count > 0;
 
+    public string TextoSemProblemas
+    {
+        get => _textoSemProblemas;
+        private set => Definir(ref _textoSemProblemas, value);
+    }
+
     protected override string? ObterUrlNotebook() => Ajustes.Atual.NotebookMidia;
 
     protected override async Task LerECarregamentoAsync(string raizDrive, CancellationToken ct)
@@ -156,8 +163,9 @@ public sealed class MidiaViewModel : PaginaVmBase
             : sinalRecente ? EstadoItem.Ok : EstadoItem.Atencao;
         Itens.Add(new ItemEstado("Fase", sinalRecente || string.IsNullOrWhiteSpace(estado?.Fase) ? faseTexto : $"{faseTexto} (último sinal)", estadoFase));
 
-        var itemAtualTexto = string.IsNullOrWhiteSpace(estado?.ItemAtual) ? TextoDesconhecido : estado!.ItemAtual!;
-        Itens.Add(new ItemEstado("Item atual", itemAtualTexto, string.IsNullOrWhiteSpace(estado?.ItemAtual) ? EstadoItem.Desconhecido : EstadoItem.Andamento));
+        var itemAtualTexto = !string.IsNullOrWhiteSpace(estado?.ItemAtual) ? estado!.ItemAtual!
+            : sinalRecente ? "Nenhum item em conversão" : TextoDesconhecido;
+        Itens.Add(new ItemEstado("Item atual", itemAtualTexto, string.IsNullOrWhiteSpace(estado?.ItemAtual) ? EstadoItem.Desconhecido : sinalRecente ? EstadoItem.Andamento : EstadoItem.Atencao));
 
         var encoderTexto = string.IsNullOrWhiteSpace(estado?.Encoder) ? TextoDesconhecido : estado!.Encoder!;
         Itens.Add(new ItemEstado("Encoder", encoderTexto, string.IsNullOrWhiteSpace(estado?.Encoder) ? EstadoItem.Desconhecido : EstadoItem.Ok));
@@ -191,11 +199,19 @@ public sealed class MidiaViewModel : PaginaVmBase
             ? string.Join(" ", relatorio.Avisos)
             : null;
 
-        Problemas.Clear();
-        foreach (var problema in relatorio.Problemas)
+        // Só refaz a lista quando algo mudou, para não perder a rolagem e a seleção a cada 30 s.
+        if (!Problemas.SequenceEqual(relatorio.Problemas))
         {
-            Problemas.Add(problema);
+            Problemas.Clear();
+            foreach (var problema in relatorio.Problemas)
+            {
+                Problemas.Add(problema);
+            }
         }
+
+        TextoSemProblemas = relatorio.RelatorioExiste && !relatorio.RelatorioIlegivel
+            ? "Nenhum problema no último relatório."
+            : "Sem relatório legível. Rode o inventário no notebook.";
 
         AoAlterar(nameof(TemProblemas));
 
@@ -235,6 +251,7 @@ public sealed class MidiaViewModel : PaginaVmBase
         EconomiaTexto = TextoDesconhecido;
         LinhasIlegiveisTexto = string.Empty;
         AvisoRelatorio = null;
+        TextoSemProblemas = "Relatório ainda não lido.";
 
         Problemas.Clear();
         AoAlterar(nameof(TemProblemas));
@@ -247,6 +264,6 @@ public sealed class MidiaViewModel : PaginaVmBase
             return TextoDesconhecido;
         }
 
-        return string.Join(" • ", totais.Select(kv => $"{kv.Key}: {kv.Value.ToString("N0", CulturaPtBr)}"));
+        return string.Join(" • ", totais.Select(kv => $"{kv.Key.Replace('_', ' ')}: {kv.Value.ToString("N0", CulturaPtBr)}"));
     }
 }

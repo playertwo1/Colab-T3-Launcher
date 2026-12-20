@@ -9,6 +9,7 @@
                 <ResourceDictionary Source="Temas/Estilos.xaml" />
                 <ResourceDictionary Source="Temas/TemplatesPaginas.xaml" />
                 <ResourceDictionary Source="Temas/TemplatesVms.xaml" />
+                <ResourceDictionary Source="Temas/TemplatesDrive.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

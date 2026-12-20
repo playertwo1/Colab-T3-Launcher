@@ -9,11 +9,13 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
 {
     public const string TextoDesconhecido = "Desconhecido";
     private static readonly CultureInfo CulturaPtBr = CultureInfo.GetCultureInfo("pt-BR");
-    private static readonly TimeSpan IntervaloBaseAtivo = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan JanelaRecenciaMinima = TimeSpan.FromMinutes(5);
 
     private readonly IColabAdaptadorWrapper _consulta;
     private readonly MonitorConsumo _monitor;
     private readonly EstadoSessaoCompartilhado _sessao;
+    private readonly AjustesCompartilhados? _ajustes;
+    private readonly TimeProvider _relogio;
     private readonly bool _habilitarPolling;
     private readonly Func<TimeSpan, CancellationToken, Task> _aguardar;
 
@@ -35,7 +37,9 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
         MonitorConsumo monitor,
         EstadoSessaoCompartilhado sessao,
         bool habilitarPolling = true,
-        Func<TimeSpan, CancellationToken, Task>? aguardar = null)
+        Func<TimeSpan, CancellationToken, Task>? aguardar = null,
+        AjustesCompartilhados? ajustes = null,
+        TimeProvider? relogio = null)
         : base(
             nome: "Consumo",
             icone: "\uE823",
@@ -50,6 +54,8 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
         _consulta = new IColabAdaptadorWrapper(adaptador);
         _monitor = monitor;
         _sessao = sessao;
+        _ajustes = ajustes;
+        _relogio = relogio ?? TimeProvider.System;
         _habilitarPolling = habilitarPolling;
         _aguardar = aguardar ?? ((atraso, ct) => Task.Delay(atraso, ct));
 
@@ -68,6 +74,10 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
         AcaoPrincipal = ComandoAtualizar;
 
         _sessao.SessaoAlterada += AoAlterarSessao;
+        if (_ajustes is not null)
+        {
+            _ajustes.Alterados += AoAlterarAjustes;
+        }
 
         if (!_consulta.Disponivel)
         {
@@ -180,9 +190,12 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
                 : "Disponível";
             EstadoLeituraItem = leitura.TotalCompartilhado ? EstadoItem.Atencao : EstadoItem.Ok;
 
-            if (alertas.Count > 0)
+            var mensagensAlerta = new List<string>(alertas.Select(a => a.Mensagem));
+            mensagensAlerta.AddRange(AvaliarAlertasAjustes(leitura));
+
+            if (mensagensAlerta.Count > 0)
             {
-                Aviso = new AvisoPagina(string.Join(" ", alertas.Select(a => a.Mensagem)), EstadoItem.Atencao);
+                Aviso = new AvisoPagina(string.Join(" ", mensagensAlerta), EstadoItem.Atencao);
             }
             else if (leitura.TotalCompartilhado && !string.IsNullOrWhiteSpace(leitura.Mensagem))
             {
@@ -315,9 +328,83 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
         _ = LoopPollingAsync(token);
     }
 
+    private TimeSpan ObterIntervaloConsulta()
+        => _ajustes?.Atual.IntervaloConsulta ?? TimeSpan.FromSeconds(CentralColab.Core.Ajustes.AjustesUsuario.IntervaloConsultaPadraoSegundos);
+
+    private bool LeituraEhRecente(LeituraConsumo leitura)
+    {
+        if (!leitura.Valida)
+        {
+            return false;
+        }
+
+        var intervalo = ObterIntervaloConsulta();
+        var janelaRecencia = TimeSpan.FromTicks(Math.Max(JanelaRecenciaMinima.Ticks, intervalo.Ticks * 3));
+        var idade = _relogio.GetUtcNow() - leitura.LidaEmUtc;
+        return idade <= janelaRecencia;
+    }
+
+    private List<string> AvaliarAlertasAjustes(LeituraConsumo leitura)
+    {
+        var mensagens = new List<string>();
+        if (_ajustes is null || !_ajustes.Atual.AlertasConsumo.Ativos)
+        {
+            return mensagens;
+        }
+
+        // Alerta só dispara em leitura real, válida e recente. Nunca em ausência ou leitura antiga.
+        if (!LeituraEhRecente(leitura) || _monitor.LeituraAntiga)
+        {
+            return mensagens;
+        }
+
+        var cfg = _ajustes.Atual.AlertasConsumo;
+        if (cfg.SaldoMinimo is { } saldoMin && leitura.Saldo!.Value < saldoMin)
+        {
+            mensagens.Add(
+                $"Saldo atual ({leitura.Saldo.Value.ToString("N2", CulturaPtBr)} UC) está abaixo do mínimo configurado ({saldoMin.ToString("N2", CulturaPtBr)} UC).");
+        }
+
+        if (cfg.TaxaHorariaMaxima is { } taxaMax && leitura.TaxaHoraria!.Value > taxaMax)
+        {
+            mensagens.Add(
+                $"Taxa atual ({leitura.TaxaHoraria.Value.ToString("N2", CulturaPtBr)} UC/h) está acima do máximo configurado ({taxaMax.ToString("N2", CulturaPtBr)} UC/h).");
+        }
+
+        return mensagens;
+    }
+
+    private void AoAlterarAjustes(object? sender, EventArgs e)
+    {
+        if (_descartado)
+        {
+            return;
+        }
+
+        var ultima = _monitor.UltimaLeituraValida;
+        if (ultima is null || _monitor.LeituraAntiga || !LeituraEhRecente(ultima))
+        {
+            return;
+        }
+
+        var alertas = AvaliarAlertasAjustes(ultima);
+        if (alertas.Count > 0)
+        {
+            Aviso = new AvisoPagina(string.Join(" ", alertas), EstadoItem.Atencao);
+        }
+        else if (ultima.TotalCompartilhado && !string.IsNullOrWhiteSpace(ultima.Mensagem))
+        {
+            Aviso = new AvisoPagina(ultima.Mensagem, EstadoItem.Atencao);
+        }
+        else
+        {
+            Aviso = null;
+        }
+    }
+
     private async Task LoopPollingAsync(CancellationToken ct)
     {
-        var espera = IntervaloBaseAtivo;
+        var espera = ObterIntervaloConsulta();
         while (!ct.IsCancellationRequested && _sessao.SessaoConfirmadaAtiva)
         {
             try
@@ -336,12 +423,12 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
 
             try
             {
-                espera = await AtualizarAsync().ConfigureAwait(true) ?? IntervaloBaseAtivo;
+                espera = await AtualizarAsync().ConfigureAwait(true) ?? ObterIntervaloConsulta();
             }
             catch (Exception ex)
             {
                 RegistroFalhas.Registrar("ConsultaPeriodicaConsumo", ex);
-                espera = IntervaloBaseAtivo;
+                espera = ObterIntervaloConsulta();
             }
         }
     }
@@ -367,6 +454,10 @@ public sealed class ConsumoViewModel : Pagina, IDisposable
 
         _descartado = true;
         _sessao.SessaoAlterada -= AoAlterarSessao;
+        if (_ajustes is not null)
+        {
+            _ajustes.Alterados -= AoAlterarAjustes;
+        }
         PararPolling();
     }
 

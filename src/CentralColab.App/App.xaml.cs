@@ -50,7 +50,7 @@ public partial class App : Application
                 CaminhoHistoricoConsumo: caminhoHistorico,
                 HabilitarPollingConsumo: false)
             {
-                PermitirLeituraDisco = false
+                ModoCaptura = true
             };
 
             var vmCaptura = new PrincipalViewModel(depsCaptura);

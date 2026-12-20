@@ -41,8 +41,8 @@ public sealed class LeitorRelatorioMidiaTestes : IDisposable
         var caminho = Path.Combine(PastaEstado, LeitorRelatorioMidia.NomeArquivoConversao);
         await File.WriteAllTextAsync(caminho, string.Join('\n',
         [
-            """{"ok":true,"origem_rel":"a.mkv","destino":"a.av1.mkv","tamanho_antes":1000,"tamanho_depois":400,"legenda_pt_br":true}""",
-            """{"ok":false,"origem_rel":"b.mkv","destino":"b.av1.mkv","erro":"ffmpeg falhou","legenda_pt_br":false}""",
+            """{"ok":true,"origem_rel":"a.mkv","destino":"a.av1.mkv","tamanho_antes":1000,"tamanho_depois":400,"legenda_pt_br":{"fonte":"existente"}}""",
+            """{"ok":false,"origem_rel":"b.mkv","destino":"b.av1.mkv","erro":"ffmpeg falhou","legenda_pt_br":{"fonte":null}}""",
             """{"ok":true,"origem_rel":"c.mkv","desti"""
         ]));
 
@@ -53,7 +53,7 @@ public sealed class LeitorRelatorioMidiaTestes : IDisposable
         Assert.Equal(1, resultado.LinhasIlegiveis);
         Assert.Equal(1, resultado.TotalConvertidos);
         Assert.Equal(1, resultado.TotalFalhas);
-        Assert.Equal(1, resultado.TotalSemLegendaPtBr);
+        Assert.Equal(0, resultado.TotalSemLegendaPtBr);
         Assert.Equal(600L, resultado.EconomiaBytes);
         Assert.Equal(1, resultado.QuantidadeComEconomia);
         Assert.Contains(resultado.Problemas, p => p.Tipo == TipoProblemaMidia.Falha && p.Detalhe.Contains("ffmpeg falhou", StringComparison.Ordinal));
@@ -66,7 +66,7 @@ public sealed class LeitorRelatorioMidiaTestes : IDisposable
         await File.WriteAllTextAsync(caminho, string.Join('\n',
         [
             """{"ok":false,"origem_rel":"filme.mkv","destino":"filme.av1.mkv","erro":"timeout","tamanho_antes":2000,"tamanho_depois":null}""",
-            """{"ok":true,"origem_rel":"filme.mkv","destino":"filme.av1.mkv","tamanho_antes":2000,"tamanho_depois":800,"legenda_pt_br":true}"""
+            """{"ok":true,"origem_rel":"filme.mkv","destino":"filme.av1.mkv","tamanho_antes":2000,"tamanho_depois":800,"legenda_pt_br":{"fonte":"existente"}}"""
         ]));
 
         var resultado = await LeitorRelatorioMidia.LerAsync(_raiz);
@@ -119,15 +119,15 @@ public sealed class LeitorRelatorioMidiaTestes : IDisposable
         {
           "resumo": {},
           "itens": [
-            { "titulo": "Filme A", "estado_saida": "conflito", "tem_legenda_pt_br": false, "origem": "a.mkv", "destino": "a.av1.mkv" },
-            { "titulo": "Filme B", "estado_saida": "ok", "tem_legenda_pt_br": true, "origem": "b.mkv", "destino": "b.av1.mkv" }
+            { "titulo": "Filme A", "estado_saida": "danificada", "colisao_destino": true, "tem_legenda_pt_br": false, "origem": "a.mkv", "destino": "a.av1.mkv" },
+            { "titulo": "Filme B", "estado_saida": "valida", "colisao_destino": false, "tem_legenda_pt_br": true, "origem": "b.mkv", "destino": "b.av1.mkv" }
           ]
         }
         """);
 
         var caminhoConv = Path.Combine(PastaEstado, LeitorRelatorioMidia.NomeArquivoConversao);
         await File.WriteAllTextAsync(caminhoConv,
-            """{"ok":true,"destino":"a.av1.mkv","tamanho_antes":500,"tamanho_depois":250,"legenda_pt_br":false}""");
+            """{"ok":true,"destino":"a.av1.mkv","tamanho_antes":500,"tamanho_depois":250,"legenda_pt_br":{"fonte":null}}""");
 
         var resultado = await LeitorRelatorioMidia.LerAsync(_raiz);
 
@@ -135,7 +135,24 @@ public sealed class LeitorRelatorioMidiaTestes : IDisposable
         Assert.Equal(1, resultado.TotalSemLegendaPtBr);
         Assert.Equal(250L, resultado.EconomiaBytes);
         Assert.Contains(resultado.Problemas, p => p.Tipo == TipoProblemaMidia.Conflito);
+        Assert.Contains(resultado.Problemas, p => p.Tipo == TipoProblemaMidia.SaidaDanificada);
         Assert.Contains(resultado.Problemas, p => p.Tipo == TipoProblemaMidia.SemLegendaPtBr);
+    }
+
+    [Fact]
+    public async Task Legenda_obtida_na_conversao_tira_o_item_da_pendencia()
+    {
+        await File.WriteAllTextAsync(Path.Combine(PastaEstado, LeitorRelatorioMidia.NomeArquivoRelatorio),
+            """{"resumo":{},"itens":[{"titulo":"Filme","tem_legenda_pt_br":false,"origem":"f.mkv","destino":"f.av1.mkv"}]}""");
+        await File.WriteAllTextAsync(Path.Combine(PastaEstado, LeitorRelatorioMidia.NomeArquivoConversao),
+            """{"ok":true,"destino":"f.av1.mkv","legenda_pt_br":{"fonte":"traducao","idioma_origem":"en"}}""");
+
+        var resultado = await LeitorRelatorioMidia.LerAsync(_raiz);
+
+        Assert.Equal(0, resultado.LinhasIlegiveis);
+        Assert.Equal(1, resultado.TotalConvertidos);
+        Assert.Equal(0, resultado.TotalSemLegendaPtBr);
+        Assert.Empty(resultado.Problemas);
     }
 
     [Fact]

@@ -270,7 +270,7 @@
                                        Foreground="{DynamicResource PincelTexto}"
                                        Margin="0,0,0,8" />
 
-                            <TextBlock Text="Nenhum problema encontrado até o momento."
+                            <TextBlock Text="{Binding TextoSemProblemas}"
                                        FontSize="14"
                                        Foreground="{DynamicResource PincelTextoSecundario}">
                                 <TextBlock.Style>

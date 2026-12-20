@@ -21,9 +21,10 @@ public sealed record ItemRelatorioMidia
     [JsonPropertyName("origem")] public string? Origem { get; init; }
     [JsonPropertyName("destino")] public string? Destino { get; init; }
 
-    public bool EhConflito =>
-        !string.IsNullOrWhiteSpace(EstadoSaida) &&
-        EstadoSaida.Contains("conflit", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Dois originais apontam para a mesma saída; o motor não converte nenhum dos dois.</summary>
+    [JsonPropertyName("colisao_destino")] public bool? ColisaoDestino { get; init; }
+
+    public bool SaidaDanificada => string.Equals(EstadoSaida, "danificada", StringComparison.Ordinal);
 
     public string NomeExibicao =>
         !string.IsNullOrWhiteSpace(Titulo) ? Titulo!
@@ -50,8 +51,14 @@ public sealed record RegistroConversaoMidia
     [JsonPropertyName("encoder")] public string? Encoder { get; init; }
     [JsonPropertyName("duracao_s")] public double? DuracaoS { get; init; }
     [JsonPropertyName("erro")] public string? Erro { get; init; }
-    [JsonPropertyName("legenda_pt_br")] public bool? LegendaPtBr { get; init; }
+    /// <summary>Objeto com "fonte": texto quando há legenda, nulo quando não há.</summary>
+    [JsonPropertyName("legenda_pt_br")] public JsonElement? Legenda { get; init; }
     [JsonPropertyName("timestamp")] public string? Timestamp { get; init; }
+
+    public bool? TemLegendaPtBr =>
+        Legenda is { ValueKind: JsonValueKind.Object } legenda && legenda.TryGetProperty("fonte", out var fonte)
+            ? fonte.ValueKind == JsonValueKind.String
+            : null;
 
     public long? EconomiaCalculada =>
         TamanhoAntes is { } antes && TamanhoDepois is { } depois
@@ -63,6 +70,7 @@ public enum TipoProblemaMidia
 {
     Falha,
     Conflito,
+    SaidaDanificada,
     SemLegendaPtBr
 }
 
@@ -77,6 +85,7 @@ public sealed record ProblemaMidia(
     {
         TipoProblemaMidia.Falha => "Falha",
         TipoProblemaMidia.Conflito => "Conflito",
+        TipoProblemaMidia.SaidaDanificada => "Saída danificada",
         TipoProblemaMidia.SemLegendaPtBr => "Sem legenda pt-BR",
         _ => "Desconhecido"
     };
@@ -146,20 +155,36 @@ public static class LeitorRelatorioMidia
         var conflitos = 0;
         var semLegenda = 0;
 
+        // A conversão é mais nova que o inventário: se ela trouxe a legenda, o item deixou de ser pendência.
+        var legendaPorDestino = conversoes
+            .Where(static c => c.TemLegendaPtBr is not null && !string.IsNullOrWhiteSpace(c.Destino))
+            .ToDictionary(static c => c.Destino!.Trim(), static c => c.TemLegendaPtBr!.Value, StringComparer.OrdinalIgnoreCase);
+
         foreach (var item in itens)
         {
-            if (item.EhConflito)
+            if (item.SaidaDanificada)
+            {
+                problemas.Add(new ProblemaMidia(
+                    TipoProblemaMidia.SaidaDanificada,
+                    item.NomeExibicao,
+                    "A saída existente não passou na conferência. O original não foi alterado.",
+                    item.Origem,
+                    item.Destino));
+            }
+
+            if (item.ColisaoDestino == true)
             {
                 conflitos++;
                 problemas.Add(new ProblemaMidia(
                     TipoProblemaMidia.Conflito,
                     item.NomeExibicao,
-                    $"Estado de saída: {item.EstadoSaida ?? "Desconhecido"}",
+                    "Mais de um original leva à mesma saída. Nenhum deles será convertido até você escolher.",
                     item.Origem,
                     item.Destino));
             }
 
-            if (item.TemLegendaPtBr == false)
+            if (item.TemLegendaPtBr == false &&
+                !(item.Destino is { } destino && legendaPorDestino.GetValueOrDefault(destino.Trim())))
             {
                 semLegenda++;
                 if (!string.IsNullOrWhiteSpace(item.Destino))
@@ -202,7 +227,7 @@ public static class LeitorRelatorioMidia
                     conv.Destino));
             }
 
-            if (conv.LegendaPtBr == false)
+            if (conv.Ok == true && conv.TemLegendaPtBr == false)
             {
                 var chaveDestino = string.IsNullOrWhiteSpace(conv.Destino) ? null : conv.Destino.Trim();
                 if (chaveDestino is null || destinosSemLegenda.Add(chaveDestino))
@@ -382,13 +407,6 @@ public static class LeitorRelatorioMidia
                 {
                     resultado.Add(registro);
                 }
-            }
-
-            if (ilegiveis > 0)
-            {
-                avisos.Add(ilegiveis == 1
-                    ? "1 linha de _conversao.jsonl está incompleta ou ilegível e foi ignorada."
-                    : $"{ilegiveis} linhas de _conversao.jsonl estão incompletas ou ilegíveis e foram ignoradas.");
             }
 
             return (true, false, ilegiveis, resultado);

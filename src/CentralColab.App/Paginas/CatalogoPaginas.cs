@@ -17,9 +17,9 @@ public sealed record DependenciasCentral(
 {
     public AjustesCompartilhados Ajustes { get; init; } = new();
     public IServicoSistema Sistema { get; init; } = new ServicoSistemaWindows();
-    public bool PermitirLeituraDisco { get; init; } = true;
     public bool HabilitarPollingVms { get; init; } = true;
     public TimeProvider? RelogioVms { get; init; }
+    public bool ModoCaptura { get; init; }
 }
 
 public sealed record PaginasCriadas(
@@ -40,24 +40,24 @@ public static class CatalogoPaginas
 
         var sessao = new EstadoSessaoCompartilhado();
 
-        var googleDrive = new PaginaEmBreveViewModel(
-            nome: "Google Drive",
-            icone: "\uE753",
-            subtitulo: "Conexão e pasta compartilhada para dados e sessões",
-            slug: "google-drive");
+        var googleDrive = new GoogleDriveViewModel(
+            ajustes: dependencias.Ajustes,
+            sistema: dependencias.Sistema,
+            modoCaptura: dependencias.ModoCaptura);
 
         var consumo = new ConsumoViewModel(
             adaptador: dependencias.Adaptador,
             monitor: dependencias.MonitorConsumo,
             sessao: sessao,
             habilitarPolling: dependencias.HabilitarPollingConsumo,
-            aguardar: dependencias.AguardarPolling);
+            aguardar: dependencias.AguardarPolling,
+            ajustes: dependencias.Ajustes);
 
         var openCode = new OpenCodeViewModel(
             ajustes: dependencias.Ajustes,
             sistema: dependencias.Sistema,
             relogio: dependencias.RelogioVms,
-            permitirLeituraDisco: dependencias.PermitirLeituraDisco,
+            permitirLeituraDisco: !dependencias.ModoCaptura,
             habilitarPolling: dependencias.HabilitarPollingVms,
             aguardar: dependencias.AguardarPolling);
 
@@ -65,7 +65,7 @@ public static class CatalogoPaginas
             ajustes: dependencias.Ajustes,
             sistema: dependencias.Sistema,
             relogio: dependencias.RelogioVms,
-            permitirLeituraDisco: dependencias.PermitirLeituraDisco,
+            permitirLeituraDisco: !dependencias.ModoCaptura,
             habilitarPolling: dependencias.HabilitarPollingVms,
             aguardar: dependencias.AguardarPolling);
 
@@ -87,7 +87,9 @@ public static class CatalogoPaginas
 
         var configuracoes = new ConfiguracoesViewModel(
             localizacaoLauncher: dependencias.LocalizacaoLauncher,
-            caminhoHistoricoConsumo: dependencias.CaminhoHistoricoConsumo);
+            caminhoHistoricoConsumo: dependencias.CaminhoHistoricoConsumo,
+            ajustes: dependencias.Ajustes,
+            modoCaptura: dependencias.ModoCaptura);
 
         var visaoGeral = new VisaoGeralViewModel(
             sessao: sessao,
