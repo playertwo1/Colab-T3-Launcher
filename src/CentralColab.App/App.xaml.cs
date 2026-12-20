@@ -48,7 +48,10 @@ public partial class App : Application
                 Dialogo: new ServicoDialogoWpf(),
                 LocalizacaoLauncher: localizacaoLauncher,
                 CaminhoHistoricoConsumo: caminhoHistorico,
-                HabilitarPollingConsumo: false);
+                HabilitarPollingConsumo: false)
+            {
+                ModoCaptura = true
+            };
 
             var vmCaptura = new PrincipalViewModel(depsCaptura);
             _viewModel = vmCaptura;
