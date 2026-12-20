@@ -138,7 +138,8 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
 
     public void SelecionarPagina(Pagina pagina, bool animar = true)
     {
-        var mudou = !ReferenceEquals(_paginaAtual, pagina);
+        var anterior = _paginaAtual;
+        var mudou = !ReferenceEquals(anterior, pagina);
 
         _sincronizandoSelecao = true;
         try
@@ -156,6 +157,16 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
 
         if (mudou)
         {
+            if (anterior is PaginaVmBase vmAnterior)
+            {
+                vmAnterior.DefinirVisivel(false);
+            }
+
+            if (pagina is PaginaVmBase vmNova)
+            {
+                vmNova.DefinirVisivel(true);
+            }
+
             PaginaTrocada?.Invoke(this, animar);
         }
     }
@@ -166,6 +177,14 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
 
     public void Dispose()
     {
+        foreach (var pagina in PaginasPrincipais)
+        {
+            if (pagina is PaginaVmBase vmPagina)
+            {
+                vmPagina.Dispose();
+            }
+        }
+
         _paginas.VisaoGeral.Dispose();
         _paginas.Consumo.Dispose();
     }

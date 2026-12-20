@@ -17,6 +17,9 @@ public sealed record DependenciasCentral(
 {
     public AjustesCompartilhados Ajustes { get; init; } = new();
     public IServicoSistema Sistema { get; init; } = new ServicoSistemaWindows();
+    public bool PermitirLeituraDisco { get; init; } = true;
+    public bool HabilitarPollingVms { get; init; } = true;
+    public TimeProvider? RelogioVms { get; init; }
 }
 
 public sealed record PaginasCriadas(
@@ -50,17 +53,21 @@ public static class CatalogoPaginas
             habilitarPolling: dependencias.HabilitarPollingConsumo,
             aguardar: dependencias.AguardarPolling);
 
-        var openCode = new PaginaEmBreveViewModel(
-            nome: "OpenCode",
-            icone: "\uE756",
-            subtitulo: "Execução e estado do ambiente de linha de comando",
-            slug: "opencode");
+        var openCode = new OpenCodeViewModel(
+            ajustes: dependencias.Ajustes,
+            sistema: dependencias.Sistema,
+            relogio: dependencias.RelogioVms,
+            permitirLeituraDisco: dependencias.PermitirLeituraDisco,
+            habilitarPolling: dependencias.HabilitarPollingVms,
+            aguardar: dependencias.AguardarPolling);
 
-        var midiaAv1 = new PaginaEmBreveViewModel(
-            nome: "Mídia AV1",
-            icone: "\uE768",
-            subtitulo: "Preparo e acompanhamento de tarefas de mídia em AV1",
-            slug: "midia-av1");
+        var midiaAv1 = new MidiaViewModel(
+            ajustes: dependencias.Ajustes,
+            sistema: dependencias.Sistema,
+            relogio: dependencias.RelogioVms,
+            permitirLeituraDisco: dependencias.PermitirLeituraDisco,
+            habilitarPolling: dependencias.HabilitarPollingVms,
+            aguardar: dependencias.AguardarPolling);
 
         var t3Code = new PaginaEmBreveViewModel(
             nome: "T3 Code",
