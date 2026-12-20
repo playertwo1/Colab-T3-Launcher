@@ -1,17 +1,30 @@
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
 using CentralColab.App.Comum;
 using CentralColab.App.Servicos;
 using CentralColab.Core.Diagnostico;
 
 namespace CentralColab.App.Paginas;
 
-public sealed class DiagnosticoViewModel : Pagina
+public sealed partial class DiagnosticoViewModel : Pagina
 {
     private readonly IVerificadorDiagnostico? _verificador;
     private readonly EstadoSessaoCompartilhado _sessao;
+    private readonly IServicoSalvarArquivo _salvarArquivo;
+    private readonly string _perfilUsuario;
+    private readonly string _nomeUsuario;
+    private readonly TimeProvider _relogio;
 
     public DiagnosticoViewModel(
         IVerificadorDiagnostico? verificador,
-        EstadoSessaoCompartilhado sessao)
+        EstadoSessaoCompartilhado sessao,
+        IServicoSalvarArquivo? salvarArquivo = null,
+        string? perfilUsuario = null,
+        string? nomeUsuario = null,
+        TimeProvider? relogio = null)
         : base(
             nome: "Diagnóstico",
             icone: "\uE9D9",
@@ -32,6 +45,10 @@ public sealed class DiagnosticoViewModel : Pagina
     {
         _verificador = verificador;
         _sessao = sessao;
+        _salvarArquivo = salvarArquivo ?? new ServicoSalvarArquivoWpf();
+        _perfilUsuario = perfilUsuario ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        _nomeUsuario = nomeUsuario ?? Environment.UserName;
+        _relogio = relogio ?? TimeProvider.System;
 
         ComandoVerificar = new ComandoAssincrono(
             VerificarAsync,
@@ -43,8 +60,12 @@ public sealed class DiagnosticoViewModel : Pagina
                 _sessao.EstadoDiagnostico = nameof(EstadoItem.Erro);
             });
 
+        ComandoExportar = new Comando(ExportarDiagnostico);
+
         RotuloAcaoPrincipal = "Verificar instalação";
         AcaoPrincipal = ComandoVerificar;
+        RotuloAcaoSecundaria = "Exportar diagnóstico";
+        AcaoSecundaria = ComandoExportar;
 
         if (_verificador is null)
         {
@@ -53,6 +74,7 @@ public sealed class DiagnosticoViewModel : Pagina
     }
 
     public ComandoAssincrono ComandoVerificar { get; }
+    public Comando ComandoExportar { get; }
 
     public async Task VerificarAsync()
     {
@@ -120,6 +142,89 @@ public sealed class DiagnosticoViewModel : Pagina
         }
     }
 
+    public void ExportarDiagnostico()
+    {
+        var dataUtc = _relogio.GetUtcNow();
+        var nomePadrao = $"diagnostico-central-colab-{dataUtc:yyyyMMdd-HHmmss}.txt";
+        var caminho = _salvarArquivo.EscolherDestinoSalvar(
+            titulo: "Exportar diagnóstico",
+            nomePadrao: nomePadrao,
+            filtro: "Arquivo de texto (*.txt)|*.txt",
+            extensaoPadrao: "txt");
+
+        if (string.IsNullOrWhiteSpace(caminho))
+        {
+            return;
+        }
+
+        var texto = GerarTextoExportacao(dataUtc);
+        if (_salvarArquivo.GravarTexto(caminho, texto, out var erro))
+        {
+            Aviso = new AvisoPagina("Diagnóstico exportado com sucesso.", EstadoItem.Ok);
+        }
+        else
+        {
+            Aviso = new AvisoPagina(erro ?? "Não foi possível salvar o diagnóstico.", EstadoItem.Erro);
+        }
+    }
+
+    public string GerarTextoExportacao(DateTimeOffset? dataUtc = null)
+    {
+        var versao = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "desconhecida";
+        var windows = RuntimeInformation.OSDescription;
+        var agora = (dataUtc ?? _relogio.GetUtcNow()).ToUniversalTime();
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Central Colab - Diagnóstico");
+        sb.AppendLine($"Versão: {versao}");
+        sb.AppendLine($"Windows: {windows}");
+        sb.AppendLine($"Data UTC: {agora.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}");
+        sb.AppendLine();
+        sb.AppendLine("Itens:");
+
+        foreach (var item in Itens)
+        {
+            var titulo = SanitizarTexto(item.Titulo, _perfilUsuario, _nomeUsuario);
+            var detalhe = SanitizarTexto(item.Detalhe, _perfilUsuario, _nomeUsuario);
+            sb.AppendLine($"- {titulo} [{item.NomeEstado}]: {detalhe}");
+        }
+
+        return sb.ToString();
+    }
+
+    public static string SanitizarTexto(string? texto, string? perfilUsuario, string? nomeUsuario)
+    {
+        if (string.IsNullOrEmpty(texto))
+        {
+            return string.Empty;
+        }
+
+        var resultado = texto;
+
+        if (!string.IsNullOrWhiteSpace(perfilUsuario))
+        {
+            var perfilNormalizado = perfilUsuario.TrimEnd('\\', '/');
+            var perfilComBarraNormal = perfilNormalizado.Replace('\\', '/');
+            resultado = resultado.Replace(perfilNormalizado, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+            if (!string.Equals(perfilComBarraNormal, perfilNormalizado, StringComparison.OrdinalIgnoreCase))
+            {
+                resultado = resultado.Replace(perfilComBarraNormal, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        resultado = RegexUrlTailscale().Replace(resultado, "<painel-ts.net>");
+        resultado = RegexEmail().Replace(resultado, "<email>");
+        resultado = RegexTokenLongo().Replace(resultado, "<token>");
+
+        if (!string.IsNullOrWhiteSpace(nomeUsuario))
+        {
+            var padraoUsuario = $@"\b{Regex.Escape(nomeUsuario)}\b";
+            resultado = Regex.Replace(resultado, padraoUsuario, "<usuário>", RegexOptions.IgnoreCase);
+        }
+
+        return resultado;
+    }
+
     private static EstadoItem MapearEstado(ItemDiagnostico item) => item.Estado switch
     {
         EstadoDiagnostico.Ok => EstadoItem.Ok,
@@ -127,4 +232,13 @@ public sealed class DiagnosticoViewModel : Pagina
         EstadoDiagnostico.ComProblema => EstadoItem.Erro,
         _ => EstadoItem.Desconhecido
     };
+
+    [GeneratedRegex(@"https://[a-zA-Z0-9.-]+\.ts\.net(?::\d+)?(?:/[^\s]*)?", RegexOptions.IgnoreCase)]
+    private static partial Regex RegexUrlTailscale();
+
+    [GeneratedRegex(@"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")]
+    private static partial Regex RegexEmail();
+
+    [GeneratedRegex(@"\b[a-zA-Z0-9]{20,}\b")]
+    private static partial Regex RegexTokenLongo();
 }

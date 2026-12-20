@@ -36,6 +36,7 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
 
     public VisaoGeralViewModel VisaoGeral => _paginas.VisaoGeral;
     public SessaoViewModel SessaoVm => _paginas.SessaoVm;
+    public T3CodeViewModel T3Code => _paginas.T3Code;
     public CompatibilidadeViewModel Compatibilidade => _paginas.Compatibilidade;
     public ConsumoViewModel Consumo => _paginas.Consumo;
     public DiagnosticoViewModel Diagnostico => _paginas.Diagnostico;
@@ -192,6 +193,7 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
         }
 
         _paginas.SessaoVm.Dispose();
+        _paginas.T3Code.Dispose();
         _paginas.VisaoGeral.Dispose();
         _paginas.Consumo.Dispose();
     }

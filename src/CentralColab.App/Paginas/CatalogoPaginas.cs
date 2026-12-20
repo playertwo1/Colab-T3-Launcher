@@ -2,6 +2,7 @@ using CentralColab.App.Servicos;
 using CentralColab.Core.Adaptador;
 using CentralColab.Core.Consumo;
 using CentralColab.Core.Diagnostico;
+using CentralColab.Core.Processos;
 using CentralColab.Core.Sessao;
 
 namespace CentralColab.App.Paginas;
@@ -23,6 +24,9 @@ public sealed record DependenciasCentral(
     public bool ModoCaptura { get; init; }
     public IControleSessao? ControleSessao { get; init; }
     public IArmazenamentoEstadoTroca? ArmazenamentoTroca { get; init; }
+    public IExecutorProcesso? Executor { get; init; }
+    public IServicoAreaTransferencia AreaTransferencia { get; init; } = new ServicoAreaTransferenciaWpf();
+    public IServicoSalvarArquivo SalvarArquivo { get; init; } = new ServicoSalvarArquivoWpf();
 }
 
 public sealed record PaginasCriadas(
@@ -30,6 +34,7 @@ public sealed record PaginasCriadas(
     IReadOnlyList<Pagina> Rodape,
     VisaoGeralViewModel VisaoGeral,
     SessaoViewModel SessaoVm,
+    T3CodeViewModel T3Code,
     CompatibilidadeViewModel Compatibilidade,
     ConsumoViewModel Consumo,
     DiagnosticoViewModel Diagnostico,
@@ -82,15 +87,16 @@ public static class CatalogoPaginas
             habilitarPolling: dependencias.HabilitarPollingVms,
             aguardar: dependencias.AguardarPolling);
 
-        var t3Code = new PaginaEmBreveViewModel(
-            nome: "T3 Code",
-            icone: "\uE943",
-            subtitulo: "Integração com o ambiente de desenvolvimento T3 Code",
-            slug: "t3-code");
+        var t3Code = new T3CodeViewModel(
+            localizacaoLauncher: dependencias.LocalizacaoLauncher,
+            executor: dependencias.Executor,
+            areaTransferencia: dependencias.AreaTransferencia,
+            modoCaptura: dependencias.ModoCaptura);
 
         var diagnostico = new DiagnosticoViewModel(
             verificador: dependencias.Verificador,
-            sessao: sessao);
+            sessao: sessao,
+            salvarArquivo: dependencias.SalvarArquivo);
 
         var compatibilidade = new CompatibilidadeViewModel(
             adaptador: dependencias.Adaptador,
@@ -109,13 +115,19 @@ public static class CatalogoPaginas
             navegar: p => vm.SelecionarPagina(p),
             paginaCompatibilidade: compatibilidade,
             paginaConsumo: consumo,
-            paginaDiagnostico: diagnostico);
+            paginaDiagnostico: diagnostico,
+            paginaSessao: sessaoVm,
+            paginaGoogleDrive: googleDrive,
+            paginaOpenCode: openCode,
+            paginaMidia: midiaAv1,
+            paginaT3Code: t3Code);
 
         return new PaginasCriadas(
             Principais: [visaoGeral, sessaoVm, googleDrive, consumo, openCode, midiaAv1, t3Code, diagnostico],
             Rodape: [compatibilidade, configuracoes],
             VisaoGeral: visaoGeral,
             SessaoVm: sessaoVm,
+            T3Code: t3Code,
             Compatibilidade: compatibilidade,
             Consumo: consumo,
             Diagnostico: diagnostico,

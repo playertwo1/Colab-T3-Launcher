@@ -11,6 +11,7 @@
                 <ResourceDictionary Source="Temas/TemplatesVms.xaml" />
                 <ResourceDictionary Source="Temas/TemplatesDrive.xaml" />
                 <ResourceDictionary Source="Temas/TemplatesSessao.xaml" />
+                <ResourceDictionary Source="Temas/TemplatesT3Code.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
