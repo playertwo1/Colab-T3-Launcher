@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 import secrets
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -243,4 +244,11 @@ if __name__ == "__main__":
     servidor = FastMCP("Central Colab")
     for ferramenta in FERRAMENTAS:
         servidor.tool()(ferramenta)
-    servidor.run()
+    if sys.argv[1:] == ["--conferir"]:  # usado pela Central Colab; não executa nada na VM
+        try:
+            estado, aviso = central_estado(), None
+        except RuntimeError as erro:
+            estado, aviso = None, str(erro)
+        print(json.dumps({"ferramentas": [f.__name__ for f in FERRAMENTAS], "estado": estado, "aviso": aviso}))
+    else:
+        servidor.run()
