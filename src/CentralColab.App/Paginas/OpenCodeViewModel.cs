@@ -37,7 +37,7 @@ public sealed class OpenCodeViewModel : PaginaVmBase
 
         if (!permitirLeituraDisco)
         {
-            AplicarEstadoVazio("Modo de captura: nenhuma leitura de disco realizada.");
+            AplicarEstadoVazio("Ainda não verificado");
         }
         else if (string.IsNullOrWhiteSpace(ajustes.Atual.RaizDrive))
         {

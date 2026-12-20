@@ -2,6 +2,7 @@ using CentralColab.App.Servicos;
 using CentralColab.Core.Adaptador;
 using CentralColab.Core.Consumo;
 using CentralColab.Core.Diagnostico;
+using CentralColab.Core.Sessao;
 
 namespace CentralColab.App.Paginas;
 
@@ -20,12 +21,15 @@ public sealed record DependenciasCentral(
     public bool HabilitarPollingVms { get; init; } = true;
     public TimeProvider? RelogioVms { get; init; }
     public bool ModoCaptura { get; init; }
+    public IControleSessao? ControleSessao { get; init; }
+    public IArmazenamentoEstadoTroca? ArmazenamentoTroca { get; init; }
 }
 
 public sealed record PaginasCriadas(
     IReadOnlyList<Pagina> Principais,
     IReadOnlyList<Pagina> Rodape,
     VisaoGeralViewModel VisaoGeral,
+    SessaoViewModel SessaoVm,
     CompatibilidadeViewModel Compatibilidade,
     ConsumoViewModel Consumo,
     DiagnosticoViewModel Diagnostico,
@@ -39,6 +43,15 @@ public static class CatalogoPaginas
         ArgumentNullException.ThrowIfNull(dependencias);
 
         var sessao = new EstadoSessaoCompartilhado();
+
+        var sessaoVm = new SessaoViewModel(
+            ajustes: dependencias.Ajustes,
+            sistema: dependencias.Sistema,
+            dialogo: dependencias.Dialogo,
+            controleSessao: dependencias.ControleSessao,
+            armazenamentoTroca: dependencias.ArmazenamentoTroca,
+            relogio: dependencias.RelogioVms,
+            modoCaptura: dependencias.ModoCaptura);
 
         var googleDrive = new GoogleDriveViewModel(
             ajustes: dependencias.Ajustes,
@@ -99,9 +112,10 @@ public static class CatalogoPaginas
             paginaDiagnostico: diagnostico);
 
         return new PaginasCriadas(
-            Principais: [visaoGeral, googleDrive, consumo, openCode, midiaAv1, t3Code, diagnostico],
+            Principais: [visaoGeral, sessaoVm, googleDrive, consumo, openCode, midiaAv1, t3Code, diagnostico],
             Rodape: [compatibilidade, configuracoes],
             VisaoGeral: visaoGeral,
+            SessaoVm: sessaoVm,
             Compatibilidade: compatibilidade,
             Consumo: consumo,
             Diagnostico: diagnostico,

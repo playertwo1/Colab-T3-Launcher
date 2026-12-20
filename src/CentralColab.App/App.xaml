@@ -10,6 +10,7 @@
                 <ResourceDictionary Source="Temas/TemplatesPaginas.xaml" />
                 <ResourceDictionary Source="Temas/TemplatesVms.xaml" />
                 <ResourceDictionary Source="Temas/TemplatesDrive.xaml" />
+                <ResourceDictionary Source="Temas/TemplatesSessao.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

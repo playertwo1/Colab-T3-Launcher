@@ -68,44 +68,56 @@
                           HorizontalScrollBarVisibility="Disabled"
                           Padding="32,14,32,12">
                 <StackPanel>
-                    <!-- Estados separados: cliente, raiz, último salvamento e sonda -->
-                    <ItemsControl ItemsSource="{Binding Itens}"
-                                  Focusable="False"
-                                  IsTabStop="False" />
+                    <!-- Cliente Google Drive -->
+                    <ContentControl Content="{Binding ItemCliente}"
+                                    Focusable="False"
+                                    IsTabStop="False" />
 
-                    <!-- Escolha manual da pasta e candidatas encontradas -->
+                    <!-- Pasta Meu Drive (estado + escolha manual + candidatas) -->
                     <Border Background="{DynamicResource PincelCartaoFundo}"
                             BorderBrush="{DynamicResource PincelCartaoContorno}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="18,14"
-                            Margin="0,4,0,10">
+                            Padding="18,13"
+                            Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="Pasta Meu Drive"
-                                       FontFamily="{StaticResource FonteTexto}"
-                                       FontSize="15"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource PincelTexto}" />
-                            <TextBlock Text="{Binding RaizEfetivaTexto}"
-                                       FontFamily="{StaticResource FonteTexto}"
-                                       FontSize="13"
-                                       Foreground="{DynamicResource PincelTextoSecundario}"
-                                       Margin="0,4,0,10"
-                                       TextWrapping="Wrap" />
+                            <Grid DataContext="{Binding ItemRaiz}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource EstiloSeloFundo}" Margin="0,0,16,0">
+                                    <TextBlock Style="{StaticResource EstiloSeloSimbolo}" Text="{Binding SimboloEstado}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Titulo}"
+                                               FontFamily="{StaticResource FonteTexto}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource PincelTexto}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Detalhe}"
+                                               FontFamily="{StaticResource FonteTexto}"
+                                               FontSize="14"
+                                               Foreground="{DynamicResource PincelTextoSecundario}"
+                                               Margin="0,3,0,0"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
 
-                            <WrapPanel Margin="0,0,0,6">
+                            <WrapPanel Margin="56,10,0,0">
                                 <Button Content="Escolher pasta manualmente"
                                         Command="{Binding ComandoEscolherPasta}"
                                         Style="{StaticResource EstiloBotaoSecundario}"
                                         BorderBrush="{DynamicResource PincelCartaoContorno}"
                                         BorderThickness="1"
                                         MinHeight="38"
-                                        Margin="0,0,8,6"
+                                        Margin="0,0,8,0"
                                         AutomationProperties.Name="Escolher pasta Meu Drive manualmente" />
                             </WrapPanel>
 
                             <StackPanel Visibility="{Binding TemCandidatas, Converter={StaticResource BoolParaVisibilidade}}"
-                                        Margin="0,6,0,0">
+                                        Margin="56,10,0,0">
                                 <TextBlock Text="Pastas candidatas encontradas"
                                            FontFamily="{StaticResource FonteTexto}"
                                            FontSize="13"
@@ -159,41 +171,52 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Sonda ponta a ponta -->
+                    <!-- Último salvamento -->
+                    <ContentControl Content="{Binding ItemUltimoSync}"
+                                    Focusable="False"
+                                    IsTabStop="False" />
+
+                    <!-- Sonda ponta a ponta (estado + ações) -->
                     <Border Background="{DynamicResource PincelCartaoFundo}"
                             BorderBrush="{DynamicResource PincelCartaoContorno}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="18,14"
-                            Margin="0,0,0,10">
+                            Padding="18,13"
+                            Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="Sonda ponta a ponta"
-                                       FontFamily="{StaticResource FonteTexto}"
-                                       FontSize="15"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource PincelTexto}" />
-                            <TextBlock Text="{Binding EstadoSondaTexto, StringFormat='Estado: {0}'}"
-                                       FontFamily="{StaticResource FonteTexto}"
-                                       FontSize="14"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource PincelTexto}"
-                                       Margin="0,4,0,0"
-                                       AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="{Binding DetalheSondaTexto}"
-                                       FontFamily="{StaticResource FonteTexto}"
-                                       FontSize="13"
-                                       Foreground="{DynamicResource PincelTextoSecundario}"
-                                       Margin="0,2,0,10"
-                                       TextWrapping="Wrap"
-                                       AutomationProperties.LiveSetting="Polite" />
-                            <WrapPanel>
+                            <Grid DataContext="{Binding ItemSonda}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource EstiloSeloFundo}" Margin="0,0,16,0">
+                                    <TextBlock Style="{StaticResource EstiloSeloSimbolo}" Text="{Binding SimboloEstado}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Titulo}"
+                                               FontFamily="{StaticResource FonteTexto}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource PincelTexto}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Detalhe}"
+                                               FontFamily="{StaticResource FonteTexto}"
+                                               FontSize="14"
+                                               Foreground="{DynamicResource PincelTextoSecundario}"
+                                               Margin="0,3,0,0"
+                                               TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Grid>
+
+                            <WrapPanel Margin="56,10,0,0">
                                 <Button Content="Emitir pedido de sonda"
                                         Command="{Binding ComandoEmitirSonda}"
                                         Style="{StaticResource EstiloBotaoSecundario}"
                                         BorderBrush="{DynamicResource PincelCartaoContorno}"
                                         BorderThickness="1"
                                         MinHeight="38"
-                                        Margin="0,0,8,6"
+                                        Margin="0,0,8,0"
                                         AutomationProperties.Name="Emitir pedido de sonda ponta a ponta" />
                                 <Button Content="Verificar resposta"
                                         Command="{Binding ComandoVerificarSonda}"
@@ -201,7 +224,7 @@
                                         BorderBrush="{DynamicResource PincelCartaoContorno}"
                                         BorderThickness="1"
                                         MinHeight="38"
-                                        Margin="0,0,8,6"
+                                        Margin="0,0,8,0"
                                         AutomationProperties.Name="Verificar resposta da sonda ponta a ponta" />
                             </WrapPanel>
                         </StackPanel>

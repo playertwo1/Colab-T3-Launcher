@@ -12,6 +12,7 @@ using CentralColab.Core.Ajustes;
 using CentralColab.Core.Consumo;
 using CentralColab.Core.Diagnostico;
 using CentralColab.Core.Processos;
+using CentralColab.Core.Sessao;
 
 namespace CentralColab.App;
 
@@ -78,6 +79,11 @@ public partial class App : Application
         var historico = new HistoricoConsumoJsonl(caminhoHistorico);
         var monitor = new MonitorConsumo(historico: historico);
 
+        var caminhoTroca = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CentralColab",
+            "troca.json");
+
         var dependencias = new DependenciasCentral(
             Adaptador: adaptador,
             Verificador: verificador,
@@ -87,7 +93,9 @@ public partial class App : Application
             CaminhoHistoricoConsumo: caminhoHistorico,
             HabilitarPollingConsumo: true)
         {
-            Ajustes = new AjustesCompartilhados(new ArmazenamentoAjustes())
+            Ajustes = new AjustesCompartilhados(new ArmazenamentoAjustes()),
+            ControleSessao = new ControleSessaoColab(executor),
+            ArmazenamentoTroca = new ArmazenamentoEstadoTrocaArquivo(caminhoTroca)
         };
 
         var vm = new PrincipalViewModel(dependencias);
