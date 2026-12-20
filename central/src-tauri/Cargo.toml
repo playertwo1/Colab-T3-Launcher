@@ -1,0 +1,15 @@
+[package]
+name = "central-app"
+description = "Central Colab em Tauri 2: casca desktop e comandos específicos."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+central-core = { path = "../crates/central-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }

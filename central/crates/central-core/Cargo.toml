@@ -1,0 +1,12 @@
+[package]
+name = "central-core"
+description = "Domínio puro da Central Colab: estados, diagnóstico e portas do sistema. Sem Tauri nem WebView."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

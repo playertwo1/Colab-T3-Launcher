@@ -1,0 +1,43 @@
+# Central Colab (Rust + Tauri 2)
+
+Esqueleto da nova Central em Rust, Tauri 2, React, TypeScript e Vite. Fase V1 da migração
+(ver `docs/roadmap/duas-vms/DECISOES.md`, seção "Central Windows em Rust"). A versão WPF continua
+em `src/CentralColab.App` como referência e recuperação.
+
+Estrutura:
+
+- `crates/central-core`: domínio puro (estados, diagnóstico, trait `Sistema`). Testado com `cargo test`, sem WebView.
+- `src-tauri`: casca Tauri 2, comando `diagnostico_consultar` e implementação real do sistema para Windows.
+- `src`: interface React (barra lateral, páginas, contrato TypeScript validado em tempo de execução).
+
+## Como rodar
+
+Pré-requisitos: Node 24+, Rust (MSVC) e WebView2 (já presente no Windows 11).
+
+```sh
+npm install
+npm run tauri dev
+```
+
+Gerar o executável sem instalador:
+
+```sh
+npm run tauri build -- --no-bundle
+```
+
+O `CARGO_TARGET_DIR` deve apontar para a pasta de cache compartilhada; não crie `target/` dentro de `central/`.
+
+## Testes
+
+```sh
+cargo test --workspace                      # domínio Rust e comando Tauri
+cargo clippy --workspace -- -D warnings     # lint estrito
+npx tsc --noEmit                            # tipos TypeScript
+npx vitest run                              # contrato e comando na interface
+```
+
+## Limitações desta fase
+
+- Só o Diagnóstico é portado. As demais páginas mostram "Ainda não migrada — use a versão WPF".
+- O instalador NSIS com WebView2 offline está configurado, mas não foi gerado nesta fase.
+- Sem permissões de shell nem plugins: a janela só pode chamar `diagnostico_consultar`.

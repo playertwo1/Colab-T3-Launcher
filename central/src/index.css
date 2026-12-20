@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* Tema escuro sóbrio. Cada cor tem contraste de texto suficiente sobre o fundo. */
+@theme {
+  --color-fundo: #0f1115;
+  --color-superficie: #171a21;
+  --color-superficie-elevada: #1e222b;
+  --color-borda: #2e3440;
+  --color-texto: #e6e8ec;
+  --color-texto-suave: #b3bac6;
+  --color-destaque: #8fb0ff;
+  --color-ok: #5fd68a;
+  --color-atencao: #f5c451;
+  --color-erro: #ff8a8a;
+  --color-andamento: #7fb8ff;
+  --color-desconhecido: #aab1bd;
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Foco sempre visível para navegação por teclado. */
+:focus-visible {
+  outline: 2px solid var(--color-destaque);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Quem pede movimento reduzido não vê animações de transição nem de giro contínuo. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
