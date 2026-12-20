@@ -5,7 +5,7 @@ cli="$HOME/.local/bin/colab"
 [ -x "$cli" ] || { echo 'CLI Colab ausente no WSL.' >&2; exit 1; }
 read -r profile alias < "$state/runtime" ||
   { echo 'Inicie uma VM pelo launcher primeiro.' >&2; exit 1; }
-[[ "$profile" =~ ^[1-6]$ && "$alias" =~ ^rgl-t3-[0-9]+-[0-9]+$ ]] || exit 1
+[[ "$profile" =~ ^[1-7]$ && "$alias" =~ ^rgl-t3-[0-9]+-[0-9]+$ ]] || exit 1
 exec 8>"$state/mcp-kernel.lock"
 flock -n 8 || { echo 'Kernel ocupado por outra chamada MCP.' >&2; exit 1; }
 # Route only to the launcher session. Disable interactive prompts on stdio.
