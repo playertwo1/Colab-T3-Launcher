@@ -435,4 +435,141 @@ public sealed class T3CodeVisaoDiagnosticoTests
         Assert.Equal(EstadoItem.Erro, vm.Aviso?.Estado);
         Assert.Contains("Disco cheio.", vm.Aviso?.Texto, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Diagnostico_SanitizarTexto_MascaraTokenEstiloTelegram()
+    {
+        // Formato: ID numérico, ":", depois 35 caracteres [A-Za-z0-9_-]. O segredo é a parte após ":".
+        const string token = "123456789:AAF-x_y9Z8w7V6u5T4s3R2q1P0o-n_m-L3k";
+
+        var texto = DiagnosticoViewModel.SanitizarTexto($"bot {token} ativo", null, null);
+
+        Assert.Equal("bot 123456789:<token> ativo", texto);
+        Assert.DoesNotContain("AAF-x_y9Z8", texto, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Diagnostico_SanitizarTexto_MascaraChaveComHifenEDigito_MasNaoPalavraLongaSemDigito()
+    {
+        const string chave = "sk-proj-Ab3dE5fG7hI9jK1lM3nO5pQ7rS9t";
+        const string palavra = "Central-Colab-Launcher-Projeto-Windows";
+
+        var texto = DiagnosticoViewModel.SanitizarTexto($"chave {chave} e {palavra}", null, null);
+
+        Assert.Equal($"chave <token> e {palavra}", texto);
+    }
+
+    [Fact]
+    public void Diagnostico_SanitizarTexto_MascaraSegredoTelegramSemDigito()
+    {
+        // Parte secreta de 35 caracteres com "-" e "_", sem nenhum dígito: só o ":" antes autoriza a máscara.
+        const string token = "123456789:AAF-x_yZwvUTSrqPon-mLkJihGfEdCbA-zx";
+
+        var texto = DiagnosticoViewModel.SanitizarTexto($"bot {token} ativo", null, null);
+
+        Assert.Equal("bot 123456789:<token> ativo", texto);
+        Assert.DoesNotContain("AAF-x_yZwv", texto, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Diagnostico_SanitizarTexto_PreservaUrlHorarioECaminho()
+    {
+        const string texto = @"Atualizado 12:34 em https://exemplo.com/painel e em C:\Users\fulano\projetos\Colab-T3-Launcher";
+
+        Assert.Equal(texto, DiagnosticoViewModel.SanitizarTexto(texto, null, null));
+    }
+
+    [Fact]
+    public void Diagnostico_SanitizarTexto_CaminhoDoProjetoFicaLegivel()
+    {
+        var texto = DiagnosticoViewModel.SanitizarTexto(
+            @"Projeto C:\Users\fulano\projetos\Colab-T3-Launcher",
+            @"C:\Users\fulano",
+            "fulano");
+
+        Assert.Equal(@"Projeto %USERPROFILE%\projetos\Colab-T3-Launcher", texto);
+    }
+
+    [Fact]
+    public void T3Code_Subtitulo_DescreveLigacaoAsVms()
+    {
+        using var vm = new T3CodeViewModel(LauncherOk, new ExecutorProcessoFalso(), new AreaTransferenciaFalsa());
+
+        Assert.Equal("Ligue os agentes do T3 Code às suas VMs", vm.Subtitulo);
+    }
+
+    private static PrincipalViewModel CriarPrincipalSemProcessos()
+    {
+        var deps = new DependenciasCentral(
+            Adaptador: null,
+            Verificador: null,
+            MonitorConsumo: new MonitorConsumo(),
+            Dialogo: new ServicoDialogoFalso(),
+            LocalizacaoLauncher: LauncherOk,
+            CaminhoHistoricoConsumo: @"C:\fake\consumo.jsonl",
+            HabilitarPollingConsumo: false)
+        {
+            Executor = new ExecutorProcessoFalso(),
+            HabilitarPollingVms = false
+        };
+
+        return new PrincipalViewModel(deps);
+    }
+
+    [Fact]
+    public void VisaoGeral_GoogleDrive_ErroDeSyncVenceRaizOk()
+    {
+        using var principal = CriarPrincipalSemProcessos();
+        var itemDrive = Assert.Single(principal.VisaoGeral.Itens, i => i.Titulo == "Google Drive");
+        var drive = (GoogleDriveViewModel)principal.BuscarPorSlug("google-drive")!;
+
+        drive.ItemRaiz.Detalhe = "Pasta legível";
+        drive.ItemRaiz.Estado = EstadoItem.Ok;
+        drive.ItemUltimoSync.Detalhe = "Último sync falhou: sem permissão";
+        drive.ItemUltimoSync.Estado = EstadoItem.Erro;
+
+        Assert.Equal(EstadoItem.Erro, itemDrive.Estado);
+        Assert.Equal("Último sync falhou: sem permissão", itemDrive.Detalhe);
+    }
+
+    [Theory]
+    [InlineData(EstadoItem.Ok, EstadoItem.Atencao, EstadoItem.Andamento, EstadoItem.Ok, EstadoItem.Atencao, "Cliente")]
+    [InlineData(EstadoItem.Andamento, EstadoItem.Ok, EstadoItem.Desconhecido, EstadoItem.Ok, EstadoItem.Andamento, "Raiz")]
+    [InlineData(EstadoItem.Desconhecido, EstadoItem.Desconhecido, EstadoItem.Ok, EstadoItem.Desconhecido, EstadoItem.Ok, "Sync")]
+    [InlineData(EstadoItem.Ok, EstadoItem.Ok, EstadoItem.Ok, EstadoItem.Erro, EstadoItem.Erro, "Sonda")]
+    [InlineData(EstadoItem.Ok, EstadoItem.Ok, EstadoItem.Ok, EstadoItem.Ok, EstadoItem.Ok, "Raiz")]
+    public void VisaoGeral_GoogleDrive_EscolhePiorEstadoConhecidoEmEmpateMantemOrdem(
+        EstadoItem raiz,
+        EstadoItem cliente,
+        EstadoItem sync,
+        EstadoItem sonda,
+        EstadoItem esperado,
+        string origem)
+    {
+        using var principal = CriarPrincipalSemProcessos();
+        var itemDrive = Assert.Single(principal.VisaoGeral.Itens, i => i.Titulo == "Google Drive");
+        var drive = (GoogleDriveViewModel)principal.BuscarPorSlug("google-drive")!;
+
+        drive.ItemRaiz.Detalhe = "Raiz";
+        drive.ItemRaiz.Estado = raiz;
+        drive.ItemCliente.Detalhe = "Cliente";
+        drive.ItemCliente.Estado = cliente;
+        drive.ItemUltimoSync.Detalhe = "Sync";
+        drive.ItemUltimoSync.Estado = sync;
+        drive.ItemSonda.Detalhe = "Sonda";
+        drive.ItemSonda.Estado = sonda;
+
+        Assert.Equal(esperado, itemDrive.Estado);
+        Assert.Equal(origem, itemDrive.Detalhe);
+    }
+
+    [Fact]
+    public void VisaoGeral_GoogleDrive_TodosDesconhecidosContinuamDesconhecidos()
+    {
+        using var principal = CriarPrincipalSemProcessos();
+        var itemDrive = Assert.Single(principal.VisaoGeral.Itens, i => i.Titulo == "Google Drive");
+
+        Assert.Equal(EstadoItem.Desconhecido, itemDrive.Estado);
+        Assert.Equal("Ainda não verificado", itemDrive.Detalhe);
+    }
 }

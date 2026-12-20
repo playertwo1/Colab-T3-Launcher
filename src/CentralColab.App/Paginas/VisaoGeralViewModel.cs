@@ -280,22 +280,19 @@ public sealed class VisaoGeralViewModel : Pagina, IDisposable
             return;
         }
 
-        if (raiz.Estado != EstadoItem.Desconhecido)
-        {
-            _itemGoogleDrive.Detalhe = raiz.Detalhe;
-            _itemGoogleDrive.Estado = raiz.Estado;
-            return;
-        }
-
-        if (cliente.Estado != EstadoItem.Desconhecido)
-        {
-            _itemGoogleDrive.Detalhe = cliente.Detalhe;
-            _itemGoogleDrive.Estado = cliente.Estado;
-            return;
-        }
-
-        _itemGoogleDrive.Detalhe = sync.Estado != EstadoItem.Desconhecido ? sync.Detalhe : sonda.Detalhe;
-        _itemGoogleDrive.Estado = sync.Estado != EstadoItem.Desconhecido ? sync.Estado : sonda.Estado;
+        // Um problema em qualquer item aparece antes de um item bom.
+        var principal = new[] { raiz, cliente, sync, sonda }
+            .OrderBy(i => i.Estado switch
+            {
+                EstadoItem.Erro => 0,
+                EstadoItem.Atencao => 1,
+                EstadoItem.Andamento => 2,
+                EstadoItem.Ok => 3,
+                _ => 4
+            })
+            .First();
+        _itemGoogleDrive.Detalhe = principal.Detalhe;
+        _itemGoogleDrive.Estado = principal.Estado;
     }
 
     private void AoAlterarColecaoOpenCode(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

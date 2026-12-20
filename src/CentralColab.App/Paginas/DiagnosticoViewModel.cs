@@ -239,6 +239,6 @@ public sealed partial class DiagnosticoViewModel : Pagina
     [GeneratedRegex(@"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")]
     private static partial Regex RegexEmail();
 
-    [GeneratedRegex(@"\b[a-zA-Z0-9]{20,}\b")]
+    [GeneratedRegex(@"\b(?:[a-zA-Z0-9]{20,}|(?=[\w-]*\d)[\w-]{20,}|(?<=:)[\w-]{20,})\b")]
     private static partial Regex RegexTokenLongo();
 }

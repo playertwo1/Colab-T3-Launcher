@@ -41,7 +41,7 @@ public sealed class T3CodeViewModel : Pagina, IDisposable
             nome: "T3 Code",
             icone: "\uE943",
             titulo: "T3 Code",
-            subtitulo: "Ponte local entre o T3 Code e a Central Colab (somente leitura até você testar)",
+            subtitulo: "Ligue os agentes do T3 Code às suas VMs",
             nota: TextoAvisoEscopo,
             slug: "t3-code")
     {
