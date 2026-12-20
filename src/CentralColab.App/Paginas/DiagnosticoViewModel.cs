@@ -107,9 +107,9 @@ public sealed class DiagnosticoViewModel : Pagina
             }
             else
             {
-                var palavra = obrigatoriosComProblema == 1 ? "pendência" : "pendências";
-                Aviso = new AvisoPagina($"Verificação concluída: {obrigatoriosComProblema} {palavra} obrigatória(s).", EstadoItem.Atencao);
-                _sessao.ResumoDiagnostico = $"{obrigatoriosComProblema} {palavra} obrigatória(s)";
+                var palavra = obrigatoriosComProblema == 1 ? "pendência obrigatória" : "pendências obrigatórias";
+                Aviso = new AvisoPagina($"Verificação concluída: {obrigatoriosComProblema} {palavra}.", EstadoItem.Atencao);
+                _sessao.ResumoDiagnostico = $"{obrigatoriosComProblema} {palavra}";
                 _sessao.EstadoDiagnostico = nameof(EstadoItem.Atencao);
             }
         }
