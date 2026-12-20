@@ -1,0 +1,477 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:paginas="clr-namespace:CentralColab.App.Paginas">
+
+    <BooleanToVisibilityConverter x:Key="BoolParaVisibilidade" />
+
+    <!-- Tipografia e ícones -->
+    <FontFamily x:Key="FonteTexto">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="FonteIcones">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <!-- Foco de teclado visível -->
+    <Style x:Key="FocoVisivelConteudo">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="-2"
+                               RadiusX="8"
+                               RadiusY="8"
+                               Stroke="{DynamicResource PincelFoco}"
+                               StrokeThickness="2"
+                               SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="FocoVisivelLateral">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="2,1"
+                               RadiusX="8"
+                               RadiusY="8"
+                               Stroke="{DynamicResource PincelFocoLateral}"
+                               StrokeThickness="2"
+                               SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Lista de navegação lateral -->
+    <Style x:Key="EstiloListaLateral" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" />
+    </Style>
+
+    <Style x:Key="EstiloItemLateral" TargetType="ListBoxItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoVisivelLateral}" />
+        <Setter Property="Foreground" Value="{DynamicResource PincelLateralTexto}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="{StaticResource FonteTexto}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="12,1" />
+        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Nome}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Fundo"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="Icone"
+                                       Grid.Column="0"
+                                       Text="{Binding Icone}"
+                                       FontFamily="{StaticResource FonteIcones}"
+                                       FontSize="16"
+                                       Foreground="{DynamicResource PincelMarca}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Left"
+                                       IsHitTestVisible="False" />
+                            <TextBlock x:Name="Rotulo"
+                                       Grid.Column="1"
+                                       Text="{Binding Nome}"
+                                       FontFamily="{StaticResource FonteTexto}"
+                                       FontSize="15"
+                                       FontWeight="{TemplateBinding FontWeight}"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource PincelLateralItemHover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource PincelLateralItemAtivo}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PincelLateralTextoAtivo}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="Icone" Property="Foreground" Value="{DynamicResource PincelMarca}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botão principal -->
+    <Style x:Key="EstiloBotaoPrincipal" TargetType="Button">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoVisivelConteudo}" />
+        <Setter Property="Background" Value="{DynamicResource PincelAcao}" />
+        <Setter Property="Foreground" Value="{DynamicResource PincelAcaoTexto}" />
+        <Setter Property="FontFamily" Value="{StaticResource FonteTexto}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="24,11" />
+        <Setter Property="MinHeight" Value="42" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Fundo"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource PincelAcaoHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource PincelAcaoPressionado}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Fundo" Property="Opacity" Value="0.6" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botão secundário -->
+    <Style x:Key="EstiloBotaoSecundario" TargetType="Button">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoVisivelConteudo}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource PincelAcao}" />
+        <Setter Property="FontFamily" Value="{StaticResource FonteTexto}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Fundo"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource PincelAcaoSecundariaHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Fundo" Property="Opacity" Value="0.6" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Selo circular do estado -->
+    <Style x:Key="EstiloSeloFundo" TargetType="Border">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Background" Value="{DynamicResource PincelSeloNeutroFundo}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Estado}" Value="{x:Static paginas:EstadoItem.Ok}">
+                <Setter Property="Background" Value="{DynamicResource PincelSeloOkFundo}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Estado}" Value="{x:Static paginas:EstadoItem.Atencao}">
+                <Setter Property="Background" Value="{DynamicResource PincelSeloAtencaoFundo}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Estado}" Value="{x:Static paginas:EstadoItem.Erro}">
+                <Setter Property="Background" Value="{DynamicResource PincelSeloErroFundo}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="EstiloSeloSimbolo" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FonteIcones}" />
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="Foreground" Value="{DynamicResource PincelSeloNeutroTexto}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Estado}" Value="{x:Static paginas:EstadoItem.Ok}">
+                <Setter Property="Foreground" Value="{DynamicResource PincelSeloOkTexto}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Estado}" Value="{x:Static paginas:EstadoItem.Atencao}">
+                <Setter Property="Foreground" Value="{DynamicResource PincelSeloAtencaoTexto}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Estado}" Value="{x:Static paginas:EstadoItem.Erro}">
+                <Setter Property="Foreground" Value="{DynamicResource PincelSeloErroTexto}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Conteúdo comum do cartão de ItemEstado -->
+    <DataTemplate x:Key="ConteudoCartaoEstado" DataType="{x:Type paginas:ItemEstado}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource EstiloSeloFundo}" Margin="0,0,16,0">
+                <TextBlock Style="{StaticResource EstiloSeloSimbolo}" Text="{Binding SimboloEstado}" />
+            </Border>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Titulo}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource PincelTexto}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Detalhe}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="14"
+                           Foreground="{DynamicResource PincelTextoSecundario}"
+                           Margin="0,3,0,0"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Margin="16,0,0,0"
+                        Visibility="{Binding TemAcao, Converter={StaticResource BoolParaVisibilidade}}">
+                <TextBlock Text="{Binding RotuloAbrir}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource PincelAcao}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,8,0" />
+                <TextBlock Text="&#xE76C;"
+                           FontFamily="{StaticResource FonteIcones}"
+                           FontSize="13"
+                           Foreground="{DynamicResource PincelTextoSecundario}"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <!-- Template do cartão interativo (com ação) -->
+    <Style x:Key="EstiloCartaoBotao" TargetType="Button">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoVisivelConteudo}" />
+        <Setter Property="Background" Value="{DynamicResource PincelCartaoFundo}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PincelCartaoContorno}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="18,13" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding NomeAcessivel}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Borda"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Borda" Property="Background" Value="{DynamicResource PincelCartaoHover}" />
+                            <Setter TargetName="Borda" Property="BorderBrush" Value="{DynamicResource PincelCartaoContornoHover}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- DataTemplate implícito para ItemEstado -->
+    <DataTemplate DataType="{x:Type paginas:ItemEstado}">
+        <Grid Margin="0,0,0,8">
+            <!-- Cartão clicável: só aparece quando há comando Abrir -->
+            <Button Style="{StaticResource EstiloCartaoBotao}"
+                    Command="{Binding Abrir}"
+                    Content="{Binding}"
+                    ContentTemplate="{StaticResource ConteudoCartaoEstado}"
+                    Visibility="{Binding TemAcao, Converter={StaticResource BoolParaVisibilidade}}" />
+
+            <!-- Cartão estático: sem foco e sem clique quando não há ação -->
+            <Border Background="{DynamicResource PincelCartaoFundo}"
+                    BorderBrush="{DynamicResource PincelCartaoContorno}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,13"
+                    Focusable="False"
+                    AutomationProperties.Name="{Binding NomeAcessivel}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding TemAcao}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <ContentPresenter Content="{Binding}"
+                                  ContentTemplate="{StaticResource ConteudoCartaoEstado}" />
+            </Border>
+        </Grid>
+    </DataTemplate>
+
+    <!-- Faixa de aviso com LiveSetting Polite -->
+    <Style x:Key="EstiloFaixaAviso" TargetType="Border">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Margin" Value="0,14,0,0" />
+        <Setter Property="Background" Value="{DynamicResource PincelSeloNeutroFundo}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PincelCartaoContorno}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Aviso.Estado}" Value="{x:Static paginas:EstadoItem.Ok}">
+                <Setter Property="Background" Value="{DynamicResource PincelSeloOkFundo}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Aviso.Estado}" Value="{x:Static paginas:EstadoItem.Atencao}">
+                <Setter Property="Background" Value="{DynamicResource PincelSeloAtencaoFundo}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Aviso.Estado}" Value="{x:Static paginas:EstadoItem.Erro}">
+                <Setter Property="Background" Value="{DynamicResource PincelSeloErroFundo}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- DataTemplate implícito para Pagina (páginas derivadas podem declarar seu próprio DataTemplate) -->
+    <DataTemplate DataType="{x:Type paginas:Pagina}">
+        <Grid Background="{DynamicResource PincelConteudoFundo}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Cabeçalho fixo -->
+            <StackPanel Grid.Row="0" Margin="32,14,32,0">
+                <TextBlock Text="{Binding Titulo}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="28"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource PincelTexto}"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Text="{Binding Subtitulo}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="15"
+                           Foreground="{DynamicResource PincelTextoSecundario}"
+                           Margin="0,4,0,0"
+                           TextWrapping="Wrap" />
+
+                <ProgressBar IsIndeterminate="True"
+                             Height="3"
+                             Margin="0,14,0,0"
+                             BorderThickness="0"
+                             Foreground="{DynamicResource PincelAcao}"
+                             Background="{DynamicResource PincelDivisor}"
+                             AutomationProperties.Name="Operação em andamento"
+                             Visibility="{Binding Ocupada, Converter={StaticResource BoolParaVisibilidade}}" />
+
+                <Border Style="{StaticResource EstiloFaixaAviso}"
+                        Visibility="{Binding TemAviso, Converter={StaticResource BoolParaVisibilidade}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding Aviso.SimboloEstado}"
+                                   FontFamily="{StaticResource FonteIcones}"
+                                   FontSize="16"
+                                   Margin="0,0,10,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PincelTexto}"
+                                   IsHitTestVisible="False" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Aviso.Texto}"
+                                   FontFamily="{StaticResource FonteTexto}"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource PincelTexto}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <!-- Conteúdo com rolagem -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="32,14,32,12">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Itens}"
+                                  Focusable="False"
+                                  IsTabStop="False" />
+
+                    <TextBlock Text="{Binding Nota}"
+                               FontFamily="{StaticResource FonteTexto}"
+                               FontSize="14"
+                               Foreground="{DynamicResource PincelTextoSecundario}"
+                               Margin="2,8,2,4"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding TemNota, Converter={StaticResource BoolParaVisibilidade}}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Ações fixas no rodapé -->
+            <Border Grid.Row="2"
+                    BorderBrush="{DynamicResource PincelDivisor}"
+                    BorderThickness="0,1,0,0"
+                    Padding="32,14"
+                    Background="{DynamicResource PincelConteudoFundo}"
+                    Visibility="{Binding TemRodapeAcoes, Converter={StaticResource BoolParaVisibilidade}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Margin="-14,0,0,0"
+                            Content="{Binding RotuloAcaoSecundaria}"
+                            Command="{Binding AcaoSecundaria}"
+                            Style="{StaticResource EstiloBotaoSecundario}"
+                            Visibility="{Binding TemAcaoSecundaria, Converter={StaticResource BoolParaVisibilidade}}" />
+
+                    <Button Grid.Column="2"
+                            Content="{Binding RotuloAcaoPrincipal}"
+                            Command="{Binding AcaoPrincipal}"
+                            Style="{StaticResource EstiloBotaoPrincipal}"
+                            Visibility="{Binding TemAcaoPrincipal, Converter={StaticResource BoolParaVisibilidade}}" />
+                </Grid>
+            </Border>
+        </Grid>
+    </DataTemplate>
+
+</ResourceDictionary>

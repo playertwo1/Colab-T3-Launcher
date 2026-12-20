@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CentralColab.App/CentralColab.App.csproj" />
     <Project Path="src/CentralColab.Core/CentralColab.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

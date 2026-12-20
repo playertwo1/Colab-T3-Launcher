@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>CentralColab</AssemblyName>
+    <RootNamespace>CentralColab.App</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\CentralColab.ico</ApplicationIcon>
+    <NeutralLanguage>pt-BR</NeutralLanguage>
+    <Version>0.1.0</Version>
+    <Product>Central Colab</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\CentralColab.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CentralColab.Core\CentralColab.Core.csproj" />
+  </ItemGroup>
+
+</Project>

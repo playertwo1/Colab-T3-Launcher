@@ -1,0 +1,107 @@
+<Window x:Class="CentralColab.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Central Colab"
+        Icon="pack://application:,,,/Assets/CentralColab.ico"
+        Width="1120"
+        Height="720"
+        MinWidth="820"
+        MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PincelConteudoFundo}"
+        FontFamily="{StaticResource FonteTexto}">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Barra lateral fixa -->
+        <Grid Grid.Column="0" Background="{DynamicResource PincelLateralFundo}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Marca -->
+            <StackPanel Grid.Row="0"
+                        Orientation="Horizontal"
+                        Margin="20,16,16,12"
+                        VerticalAlignment="Center">
+                <Border Width="34"
+                        Height="34"
+                        CornerRadius="9"
+                        Background="{DynamicResource PincelMarca}"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="C"
+                               FontFamily="{StaticResource FonteTexto}"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource PincelMarcaTexto}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,-1,0,0"
+                               IsHitTestVisible="False" />
+                </Border>
+                <TextBlock Text="Central Colab"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource PincelLateralTextoAtivo}"
+                           VerticalAlignment="Center"
+                           Margin="12,0,0,0" />
+            </StackPanel>
+
+            <!-- Navegação principal -->
+            <ListBox Grid.Row="1"
+                     Style="{StaticResource EstiloListaLateral}"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ItemContainerStyle="{StaticResource EstiloItemLateral}"
+                     ItemsSource="{Binding PaginasPrincipais}"
+                     SelectedItem="{Binding SelecionadaPrincipal, Mode=TwoWay}"
+                     AutomationProperties.Name="Navegação principal" />
+
+            <!-- Divisor -->
+            <Border Grid.Row="2"
+                    Height="1"
+                    Margin="20,6"
+                    Background="{DynamicResource PincelLateralDivisor}" />
+
+            <!-- Navegação de rodapé -->
+            <ListBox Grid.Row="3"
+                     Margin="0,0,0,10"
+                     Style="{StaticResource EstiloListaLateral}"
+                     ItemContainerStyle="{StaticResource EstiloItemLateral}"
+                     ItemsSource="{Binding PaginasRodape}"
+                     SelectedItem="{Binding SelecionadaRodape, Mode=TwoWay}"
+                     AutomationProperties.Name="Compatibilidade e configurações" />
+        </Grid>
+
+        <!-- Área de conteúdo -->
+        <Grid Grid.Column="1" Background="{DynamicResource PincelConteudoFundo}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Caminho superior -->
+            <Border Grid.Row="0" Padding="32,16,32,2">
+                <TextBlock Text="{Binding CaminhoAtual}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="13"
+                           Foreground="{DynamicResource PincelTextoSecundario}"
+                           TextTrimming="CharacterEllipsis" />
+            </Border>
+
+            <!-- Conteúdo da página atual -->
+            <ContentControl x:Name="HostPagina"
+                            Grid.Row="1"
+                            Content="{Binding PaginaAtual}"
+                            Focusable="False"
+                            IsTabStop="False" />
+        </Grid>
+    </Grid>
+</Window>
