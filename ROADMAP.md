@@ -1,5 +1,7 @@
 # Colab-T3 Launcher
 
+**Arquitetura de destino** — backend Rust, desktop Tauri 2 e frontend React com TypeScript e Vite. [Migração e critérios de aceite](docs/roadmap/duas-vms/DECISOES.md#central-windows-em-rust). O WPF existente serve de referência até a validação da nova versão.
+
 **Prioridade atual · [Central Windows EXE e duas VMs](docs/roadmap/DUAS-VMS.md)** — iniciar em V0. [Galeria de referências](docs/roadmap/duas-vms/TELAS.md).
 
 [Prompt para Claude executar V0 a V12 em sequência](docs/roadmap/duas-vms/EXECUCAO.md)

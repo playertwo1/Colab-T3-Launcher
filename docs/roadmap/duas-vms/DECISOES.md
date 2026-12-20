@@ -6,7 +6,32 @@ O EXE é a central de operação. O notebook continua sendo o ponto de autoriza�
 
 **Fluxo diário** — abrir o EXE → verificar saldo e Drive → escolher OpenCode ou Mídia → confirmar L4 no notebook → conferir o vínculo → trabalhar → salvar e conferir retorno → encerrar → confirmar ausência da sessão. Ao reabrir, reconciliar antes de oferecer nova reserva.
 
-**Compatibilidade** — manter funções e perfis antigos em área separada. As decisões de modelo único valem para a nova VM de código. U5/U6 de Hermes ficam arquivadas. O pacote privado e o instalador são entregas distintas. WPF autocontido é a proposta inicial por permitir janela Windows independente de PowerShell. WSL permanece como adaptador da CLI enquanto necessário.
+**Compatibilidade** — manter funções e perfis antigos em área separada. As decisões de modelo único valem para a nova VM de código. U5/U6 de Hermes ficam arquivadas. O pacote privado e o instalador são entregas distintas. A versão WPF permanece disponível durante a migração. WSL permanece como adaptador da CLI enquanto necessário.
+
+## Central Windows em Rust
+
+Decisão de 20/12/2026. O backend da Central será escrito em Rust. Recomenda-se React com TypeScript e Vite para a interface, integrada pelo Tauri 2. As páginas de sessão, consumo e mídia precisam compartilhar tabelas, indicadores, alertas e diálogos acessíveis. React permite compor esses elementos e TypeScript ajuda a distinguir dados medidos, estimados e indisponíveis. Vite gera os arquivos locais da interface. Node.js é ferramenta de desenvolvimento.
+
+### Responsabilidades
+
+- **Rust** mantém o estado das operações, a exclusão entre VMs, a reconciliação após falhas e os adaptadores de processos, arquivos e credenciais. Separar o domínio da janela para testar sem WebView.
+- **Tauri 2** expõe comandos específicos e eventos de progresso com identificador da operação. Validar argumentos no Rust, limitar permissões por janela e impedir execução arbitrária de shell. Ao reabrir, consultar o estado atual antes de aceitar ações.
+- **React** apresenta o estado, solicita confirmações e oferece cancelamento. Testar os contratos TypeScript contra respostas do Rust, incluindo erros e campos ausentes. Manter conteúdo remoto fora da janela privilegiada.
+- **Integrações existentes** preservam os contratos da CLI, MCP, notebooks Python e ponte Telegram. Manter as seis SOULs no pacote privado.
+
+### Migração por fase
+
+| Fase | Entrega e prova |
+|---|---|
+| V0 | Inventariar ações, perfis inclusive 7, formatos persistidos e cenários de teste do WPF. Usar cópias sintéticas sem credenciais. |
+| V1 | Provar janela offline, navegação e uma consulta real de estado de ponta a ponta. Portar ações restantes e testar falha de dependências e cancelamento. |
+| V2–V4 | Comparar Drive, UC e sessões com os mesmos casos de entrada. Testar clique duplo, reinício e exclusão entre processos, inclusive com a versão antiga aberta. |
+| V5–V7 | Conferir estado do OpenCode, acesso privado e Telegram sem duplicar consumidores. |
+| V8–V10 | Ler inventário, fila, colisões, legendas e relatórios reais anonimizados. Manter o piloto LIMITE=1 e o aceite no aparelho antes de liberar lotes. |
+| V11 | Verificar descoberta no T3, permissões, erros e cancelamento pelo MCP. |
+| V12 | Validar atualização do WPF para Tauri e retorno com cópia versionada dos ajustes. Preservar dados e manter a recuperação anterior até CP12. |
+
+A cada fase, registrar evidências separadas por implementação. Repetir critique, polish, layout, typeset e animate nas telas migradas, com capturas reais em janela pequena, 100%, 125% e 150%, teclado e movimento reduzido. Testes anteriores do WPF servem para comparação. Só marcar aceite após repetir os critérios na nova versão.
 
 ## Auditoria estática dos anexos
 

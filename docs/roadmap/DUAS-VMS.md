@@ -1,5 +1,7 @@
 # Duas VMs · Central Colab para Windows
 
+**Arquitetura de destino** — backend Rust, desktop Tauri 2 e frontend React com TypeScript e Vite. [Migração e critérios de aceite](duas-vms/DECISOES.md#central-windows-em-rust). O WPF existente serve de referência até a validação da nova versão.
+
 [Executar todas as fases com Claude](duas-vms/EXECUCAO.md)
 
 **20/12/2026 · V0 e V1 em validação.** Uma L4 por vez. [Decisões, riscos e fontes](duas-vms/DECISOES.md) · [Galeria das telas](duas-vms/TELAS.md)
