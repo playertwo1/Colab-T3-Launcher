@@ -21,6 +21,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\Colab-T3.bat;..\..\colab-t3.sh;..\..\Colab-T3-GUI.ps1;..\..\Colab-T3-GUI.Core.psm1;..\..\configurar-opencode.ps1;..\..\remote.sh;..\..\remote-maya.sh;..\..\colab_mcp.py;..\..\mcp-colab-bridge.sh"
+          Link="launcher\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CentralColab.Core\CentralColab.Core.csproj" />
   </ItemGroup>
 

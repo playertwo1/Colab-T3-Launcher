@@ -4,6 +4,7 @@
     <Project Path="src/CentralColab.Core/CentralColab.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/CentralColab.App.Tests/CentralColab.App.Tests.csproj" />
     <Project Path="tests/CentralColab.Core.Tests/CentralColab.Core.Tests.csproj" />
   </Folder>
 </Solution>

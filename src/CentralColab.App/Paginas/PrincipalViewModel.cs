@@ -1,20 +1,26 @@
 using System.Collections.ObjectModel;
 using CentralColab.App.Comum;
+using CentralColab.App.Servicos;
 
 namespace CentralColab.App.Paginas;
 
-public sealed class PrincipalViewModel : Observavel
+public sealed class PrincipalViewModel : Observavel, IDisposable
 {
+    private readonly IServicoDialogo _dialogo;
+    private readonly PaginasCriadas _paginas;
     private Pagina? _paginaAtual;
     private Pagina? _selecionadaPrincipal;
     private Pagina? _selecionadaRodape;
     private bool _sincronizandoSelecao;
 
-    public PrincipalViewModel()
+    public PrincipalViewModel(DependenciasCentral dependencias)
     {
-        var (principais, rodape) = CatalogoPaginas.Criar(this);
-        PaginasPrincipais = new ObservableCollection<Pagina>(principais);
-        PaginasRodape = new ObservableCollection<Pagina>(rodape);
+        ArgumentNullException.ThrowIfNull(dependencias);
+
+        _dialogo = dependencias.Dialogo;
+        _paginas = CatalogoPaginas.Criar(this, dependencias);
+        PaginasPrincipais = new ObservableCollection<Pagina>(_paginas.Principais);
+        PaginasRodape = new ObservableCollection<Pagina>(_paginas.Rodape);
 
         if (PaginasPrincipais.Count > 0)
         {
@@ -27,6 +33,12 @@ public sealed class PrincipalViewModel : Observavel
     public ObservableCollection<Pagina> PaginasPrincipais { get; }
 
     public ObservableCollection<Pagina> PaginasRodape { get; }
+
+    public VisaoGeralViewModel VisaoGeral => _paginas.VisaoGeral;
+    public CompatibilidadeViewModel Compatibilidade => _paginas.Compatibilidade;
+    public ConsumoViewModel Consumo => _paginas.Consumo;
+    public DiagnosticoViewModel Diagnostico => _paginas.Diagnostico;
+    public EstadoSessaoCompartilhado Sessao => _paginas.Sessao;
 
     public Pagina? PaginaAtual
     {
@@ -86,6 +98,44 @@ public sealed class PrincipalViewModel : Observavel
         }
     }
 
+    public bool PrecisaConfirmarFechamento =>
+        _paginas.Sessao.InicioEmAndamento || _paginas.Sessao.SessaoConfirmadaAtiva;
+
+    public async Task<bool> TentarFecharAsync()
+    {
+        if (!PrecisaConfirmarFechamento)
+        {
+            return true;
+        }
+
+        var mensagem = _paginas.Sessao.InicioEmAndamento
+            ? "Há uma inicialização de VM em andamento. O que deseja fazer?"
+            : "Há uma sessão ativa confirmada no Colab consumindo unidades. O que deseja fazer?";
+
+        var escolha = _dialogo.PerguntarAoFechar(mensagem);
+        switch (escolha)
+        {
+            case EscolhaFechamento.ManterLigada:
+                return true;
+
+            case EscolhaFechamento.EncerrarEVerificar:
+                var confirmada = await _paginas.Compatibilidade.ExecutarPararParaFechamentoAsync().ConfigureAwait(true);
+                if (!confirmada)
+                {
+                    SelecionarPagina(_paginas.Compatibilidade, animar: false);
+                    _dialogo.InformarErro(
+                        "Encerramento não confirmado",
+                        "O encerramento da VM não pôde ser confirmado. A janela permanecerá aberta para que você acompanhe o estado.");
+                    return false;
+                }
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
     public void SelecionarPagina(Pagina pagina, bool animar = true)
     {
         var mudou = !ReferenceEquals(_paginaAtual, pagina);
@@ -113,4 +163,10 @@ public sealed class PrincipalViewModel : Observavel
     public Pagina? BuscarPorSlug(string slug) =>
         PaginasPrincipais.Concat(PaginasRodape)
             .FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
+
+    public void Dispose()
+    {
+        _paginas.VisaoGeral.Dispose();
+        _paginas.Consumo.Dispose();
+    }
 }

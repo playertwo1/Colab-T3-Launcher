@@ -7,6 +7,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Temas/TemaClaro.xaml" />
                 <ResourceDictionary Source="Temas/Estilos.xaml" />
+                <ResourceDictionary Source="Temas/TemplatesPaginas.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

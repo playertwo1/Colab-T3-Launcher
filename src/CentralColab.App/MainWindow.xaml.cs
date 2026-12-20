@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media.Animation;
 using CentralColab.App.Paginas;
@@ -7,6 +8,8 @@ namespace CentralColab.App;
 public partial class MainWindow : Window
 {
     private readonly PrincipalViewModel _viewModel;
+    private bool _fechamentoConfirmado;
+    private bool _verificandoFechamento;
 
     public MainWindow(PrincipalViewModel viewModel)
     {
@@ -34,6 +37,37 @@ public partial class MainWindow : Window
         };
 
         HostPagina.BeginAnimation(OpacityProperty, animacao);
+    }
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        if (_fechamentoConfirmado || !_viewModel.PrecisaConfirmarFechamento)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        e.Cancel = true;
+
+        if (_verificandoFechamento)
+        {
+            return;
+        }
+
+        _verificandoFechamento = true;
+        try
+        {
+            var podeFechar = await _viewModel.TentarFecharAsync().ConfigureAwait(true);
+            if (podeFechar)
+            {
+                _fechamentoConfirmado = true;
+                Close();
+            }
+        }
+        finally
+        {
+            _verificandoFechamento = false;
+        }
     }
 
     protected override void OnClosed(EventArgs e)

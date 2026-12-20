@@ -1,0 +1,261 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:paginas="clr-namespace:CentralColab.App.Paginas">
+
+    <!-- DataTemplate para CompatibilidadeViewModel -->
+    <DataTemplate DataType="{x:Type paginas:CompatibilidadeViewModel}">
+        <Grid Background="{DynamicResource PincelConteudoFundo}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Cabeçalho -->
+            <StackPanel Grid.Row="0" Margin="32,12,32,0">
+                <TextBlock Text="{Binding Titulo}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="26"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource PincelTexto}"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Text="{Binding Subtitulo}"
+                           FontFamily="{StaticResource FonteTexto}"
+                           FontSize="14"
+                           Foreground="{DynamicResource PincelTextoSecundario}"
+                           Margin="0,3,0,0"
+                           TextWrapping="Wrap" />
+
+                <StackPanel Margin="0,10,0,0"
+                            Visibility="{Binding Ocupada, Converter={StaticResource BoolParaVisibilidade}}"
+                            AutomationProperties.LiveSetting="Polite">
+                    <TextBlock Text="{Binding TextoProgresso}"
+                               FontFamily="{StaticResource FonteTexto}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource PincelTexto}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,4" />
+                    <ProgressBar IsIndeterminate="True"
+                                 Height="4"
+                                 BorderThickness="0"
+                                 Foreground="{DynamicResource PincelAcao}"
+                                 Background="{DynamicResource PincelDivisor}"
+                                 AutomationProperties.Name="{Binding TextoProgresso}" />
+                </StackPanel>
+
+                <Border Style="{StaticResource EstiloFaixaAviso}"
+                        Visibility="{Binding TemAviso, Converter={StaticResource BoolParaVisibilidade}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding Aviso.SimboloEstado}"
+                                   FontFamily="{StaticResource FonteIcones}"
+                                   FontSize="16"
+                                   Margin="0,0,10,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PincelTexto}"
+                                   IsHitTestVisible="False" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Aviso.Texto}"
+                                   FontFamily="{StaticResource FonteTexto}"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource PincelTexto}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <!-- Conteúdo rolável -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="32,12,32,18">
+                <StackPanel>
+                    <!-- Seleção de perfil -->
+                    <Border Background="{DynamicResource PincelCartaoFundo}"
+                            BorderBrush="{DynamicResource PincelCartaoContorno}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16,12"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="Perfil da VM"
+                                       FontFamily="{StaticResource FonteTexto}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource PincelTexto}"
+                                       Margin="0,0,0,6" />
+
+                            <ComboBox ItemsSource="{Binding Perfis}"
+                                      Style="{StaticResource EstiloListaSuspensa}"
+                                      SelectedItem="{Binding PerfilSelecionado, Mode=TwoWay}"
+                                      DisplayMemberPath="Nome"
+                                      FontFamily="{StaticResource FonteTexto}"
+                                      FontSize="14"
+                                      MinHeight="36"
+                                      Padding="10,6"
+                                      FocusVisualStyle="{StaticResource FocoVisivelConteudo}"
+                                      AutomationProperties.Name="Selecionar perfil da VM" />
+
+                            <TextBlock Text="{Binding ResumoPerfilSelecionado}"
+                                       FontFamily="{StaticResource FonteTexto}"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource PincelTextoSecundario}"
+                                       Margin="0,6,0,0"
+                                       TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Ações principais -->
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="Iniciar VM"
+                                Command="{Binding ComandoIniciar}"
+                                Style="{StaticResource EstiloBotaoPrincipal}"
+                                Padding="18,8"
+                                MinHeight="38"
+                                Margin="0,0,8,8"
+                                AutomationProperties.Name="Iniciar VM" />
+
+                        <Button Content="Cancelar espera"
+                                Command="{Binding ComandoCancelarEspera}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                BorderBrush="{DynamicResource PincelCartaoContorno}"
+                                BorderThickness="1"
+                                MinHeight="38"
+                                Margin="0,0,8,8"
+                                AutomationProperties.Name="Cancelar espera" />
+
+                        <Button Content="Parar VM"
+                                Command="{Binding ComandoParar}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                BorderBrush="{DynamicResource PincelCartaoContorno}"
+                                BorderThickness="1"
+                                MinHeight="38"
+                                Margin="0,0,8,8"
+                                AutomationProperties.Name="Parar VM" />
+
+                        <Button Content="Atualizar estado"
+                                Command="{Binding ComandoAtualizarEstado}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                BorderBrush="{DynamicResource PincelCartaoContorno}"
+                                BorderThickness="1"
+                                MinHeight="38"
+                                Margin="0,0,8,8"
+                                AutomationProperties.Name="Atualizar estado" />
+
+                        <Button Content="Configurar OpenCode"
+                                Command="{Binding ComandoConfigurarOpenCode}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                BorderBrush="{DynamicResource PincelCartaoContorno}"
+                                BorderThickness="1"
+                                MinHeight="38"
+                                Margin="0,0,8,8"
+                                AutomationProperties.Name="Configurar OpenCode" />
+
+                        <Button Content="Abrir central antiga"
+                                Command="{Binding ComandoAbrirCentralAntiga}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                BorderBrush="{DynamicResource PincelCartaoContorno}"
+                                BorderThickness="1"
+                                MinHeight="38"
+                                Margin="0,0,8,8"
+                                AutomationProperties.Name="Abrir central antiga (BAT)" />
+                    </WrapPanel>
+
+                    <!-- Estado da VM -->
+                    <Border Background="{DynamicResource PincelCartaoFundo}"
+                            BorderBrush="{DynamicResource PincelCartaoContorno}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16,12"
+                            Margin="0,0,0,10"
+                            AutomationProperties.LiveSetting="Polite">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,12,8">
+                                <TextBlock Text="Fase atual" FontSize="12" Foreground="{DynamicResource PincelTextoSecundario}" />
+                                <TextBlock Text="{Binding FaseAtual}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource PincelTexto}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,8">
+                                <TextBlock Text="Estado da sessão" FontSize="12" Foreground="{DynamicResource PincelTextoSecundario}" />
+                                <TextBlock Text="{Binding EstadoSessaoTexto}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource PincelTexto}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,12,8">
+                                <TextBlock Text="GPU" FontSize="12" Foreground="{DynamicResource PincelTextoSecundario}" />
+                                <TextBlock Text="{Binding GpuTexto}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource PincelTexto}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,8">
+                                <TextBlock Text="VRAM" FontSize="12" Foreground="{DynamicResource PincelTextoSecundario}" />
+                                <TextBlock Text="{Binding VramTexto}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource PincelTexto}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2">
+                                <TextBlock Text="Estado do Ollama" FontSize="12" Foreground="{DynamicResource PincelTextoSecundario}" />
+                                <TextBlock Text="{Binding OllamaTexto}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource PincelTexto}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Registro rolável -->
+                    <Border Background="{DynamicResource PincelCartaoFundo}"
+                            BorderBrush="{DynamicResource PincelCartaoContorno}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16,12"
+                            Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Registro de execução (máx. 500 linhas, sanitizado)"
+                                       FontFamily="{StaticResource FonteTexto}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource PincelTexto}"
+                                       Margin="0,0,0,6" />
+                            <TextBox Text="{Binding RegistroTexto, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     Height="160"
+                                     FontFamily="Consolas, Courier New"
+                                     FontSize="12"
+                                     Foreground="{DynamicResource PincelTexto}"
+                                     Background="{DynamicResource PincelConteudoFundo}"
+                                     BorderBrush="{DynamicResource PincelDivisor}"
+                                     BorderThickness="1"
+                                     Padding="8"
+                                     AutomationProperties.Name="Registro de execução"
+                                     AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{Binding Nota}"
+                               FontFamily="{StaticResource FonteTexto}"
+                               FontSize="13"
+                               Foreground="{DynamicResource PincelTextoSecundario}"
+                               Margin="2,4,2,4"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding TemNota, Converter={StaticResource BoolParaVisibilidade}}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DataTemplate>
+
+</ResourceDictionary>

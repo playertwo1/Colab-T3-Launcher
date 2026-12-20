@@ -1,16 +1,23 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using CentralColab.App.Comum;
 using CentralColab.App.Paginas;
+using CentralColab.App.Servicos;
+using CentralColab.Core.Adaptador;
+using CentralColab.Core.Consumo;
+using CentralColab.Core.Diagnostico;
+using CentralColab.Core.Processos;
 
 namespace CentralColab.App;
 
 public partial class App : Application
 {
     private InstanciaUnica? _instanciaUnica;
+    private PrincipalViewModel? _viewModel;
     private bool _emModoCaptura;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -22,11 +29,28 @@ public partial class App : Application
 
         base.OnStartup(e);
 
+        var caminhoHistorico = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CentralColab",
+            "consumo.jsonl");
+
+        var localizacaoLauncher = LocalizadorLauncher.Localizar();
+
         var captura = OpcoesCaptura.TentarLer(e.Args);
         if (captura is not null)
         {
             _emModoCaptura = true;
-            var vmCaptura = new PrincipalViewModel();
+            var depsCaptura = new DependenciasCentral(
+                Adaptador: null,
+                Verificador: null,
+                MonitorConsumo: new MonitorConsumo(),
+                Dialogo: new ServicoDialogoWpf(),
+                LocalizacaoLauncher: localizacaoLauncher,
+                CaminhoHistoricoConsumo: caminhoHistorico,
+                HabilitarPollingConsumo: false);
+
+            var vmCaptura = new PrincipalViewModel(depsCaptura);
+            _viewModel = vmCaptura;
             var janelaCaptura = new MainWindow(vmCaptura);
             MainWindow = janelaCaptura;
             ModoCaptura.Executar(captura, janelaCaptura, vmCaptura);
@@ -42,7 +66,25 @@ public partial class App : Application
             return;
         }
 
-        var vm = new PrincipalViewModel();
+        var executor = new ExecutorProcesso();
+        IColabAdaptador? adaptador = localizacaoLauncher.Encontrado && !string.IsNullOrWhiteSpace(localizacaoLauncher.Pasta)
+            ? new ColabAdaptador(executor, localizacaoLauncher.Pasta)
+            : null;
+        var verificador = new VerificadorDiagnostico(executor);
+        var historico = new HistoricoConsumoJsonl(caminhoHistorico);
+        var monitor = new MonitorConsumo(historico: historico);
+
+        var dependencias = new DependenciasCentral(
+            Adaptador: adaptador,
+            Verificador: verificador,
+            MonitorConsumo: monitor,
+            Dialogo: new ServicoDialogoWpf(),
+            LocalizacaoLauncher: localizacaoLauncher,
+            CaminhoHistoricoConsumo: caminhoHistorico,
+            HabilitarPollingConsumo: true);
+
+        var vm = new PrincipalViewModel(dependencias);
+        _viewModel = vm;
         var janela = new MainWindow(vm);
         MainWindow = janela;
         janela.Show();
@@ -51,6 +93,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemParameters.StaticPropertyChanged -= AoAlterarParametroSistema;
+        _viewModel?.Dispose();
+        _viewModel = null;
         _instanciaUnica?.Dispose();
         _instanciaUnica = null;
         base.OnExit(e);
