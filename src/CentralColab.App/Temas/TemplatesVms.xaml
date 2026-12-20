@@ -89,29 +89,32 @@
                     BorderThickness="0,1,0,0"
                     Padding="32,14"
                     Background="{DynamicResource PincelConteudoFundo}">
-                <WrapPanel>
-                    <Button Content="Atualizar"
-                            Command="{Binding ComandoAtualizar}"
-                            Style="{StaticResource EstiloBotaoSecundario}"
-                            BorderBrush="{DynamicResource PincelCartaoContorno}"
-                            BorderThickness="1"
-                            Margin="0,0,10,6"
-                            AutomationProperties.Name="Atualizar estado do OpenCode" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                    <Button Content="Abrir notebook"
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="-14,0,0,0">
+                        <Button Content="Atualizar"
+                                Command="{Binding ComandoAtualizar}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                Margin="0,0,8,0"
+                                AutomationProperties.Name="Atualizar estado do OpenCode" />
+
+                        <Button Content="Abrir painel"
+                                Command="{Binding ComandoAbrirPainel}"
+                                Style="{StaticResource EstiloBotaoSecundario}"
+                                AutomationProperties.Name="Abrir painel Tailscale do OpenCode" />
+                    </StackPanel>
+
+                    <Button Grid.Column="2"
+                            Content="Abrir notebook"
                             Command="{Binding ComandoAbrirNotebook}"
                             Style="{StaticResource EstiloBotaoPrincipal}"
-                            Margin="0,0,10,6"
                             AutomationProperties.Name="Abrir notebook do OpenCode no navegador" />
-
-                    <Button Content="Abrir painel"
-                            Command="{Binding ComandoAbrirPainel}"
-                            Style="{StaticResource EstiloBotaoSecundario}"
-                            BorderBrush="{DynamicResource PincelCartaoContorno}"
-                            BorderThickness="1"
-                            Margin="0,0,0,6"
-                            AutomationProperties.Name="Abrir painel Tailscale do OpenCode" />
-                </WrapPanel>
+                </Grid>
             </Border>
         </Grid>
     </DataTemplate>
@@ -362,21 +365,26 @@
                     BorderThickness="0,1,0,0"
                     Padding="32,14"
                     Background="{DynamicResource PincelConteudoFundo}">
-                <WrapPanel>
-                    <Button Content="Atualizar"
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Margin="-14,0,0,0"
+                            Content="Atualizar"
                             Command="{Binding ComandoAtualizar}"
                             Style="{StaticResource EstiloBotaoSecundario}"
-                            BorderBrush="{DynamicResource PincelCartaoContorno}"
-                            BorderThickness="1"
-                            Margin="0,0,10,6"
                             AutomationProperties.Name="Atualizar estado e relatório de Mídia AV1" />
 
-                    <Button Content="Abrir notebook"
+                    <Button Grid.Column="2"
+                            Content="Abrir notebook"
                             Command="{Binding ComandoAbrirNotebook}"
                             Style="{StaticResource EstiloBotaoPrincipal}"
-                            Margin="0,0,0,6"
                             AutomationProperties.Name="Abrir notebook de Mídia AV1 no navegador" />
-                </WrapPanel>
+                </Grid>
             </Border>
         </Grid>
     </DataTemplate>

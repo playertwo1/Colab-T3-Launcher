@@ -35,6 +35,7 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
     public ObservableCollection<Pagina> PaginasRodape { get; }
 
     public VisaoGeralViewModel VisaoGeral => _paginas.VisaoGeral;
+    public SessaoViewModel SessaoVm => _paginas.SessaoVm;
     public CompatibilidadeViewModel Compatibilidade => _paginas.Compatibilidade;
     public ConsumoViewModel Consumo => _paginas.Consumo;
     public DiagnosticoViewModel Diagnostico => _paginas.Diagnostico;
@@ -167,6 +168,11 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
                 vmNova.DefinirVisivel(true);
             }
 
+            if (pagina is SessaoViewModel sessaoNova)
+            {
+                sessaoNova.AoAbrirPagina();
+            }
+
             PaginaTrocada?.Invoke(this, animar);
         }
     }
@@ -185,6 +191,7 @@ public sealed class PrincipalViewModel : Observavel, IDisposable
             }
         }
 
+        _paginas.SessaoVm.Dispose();
         _paginas.VisaoGeral.Dispose();
         _paginas.Consumo.Dispose();
     }
