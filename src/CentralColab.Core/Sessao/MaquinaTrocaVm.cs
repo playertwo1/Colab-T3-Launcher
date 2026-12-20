@@ -352,7 +352,7 @@ public sealed class MaquinaTrocaVm
             EstadoAtual = EstadoPassoTroca.Concluida,
             ProximoPasso = null,
             PassosConcluidos = concluidos.ToArray(),
-            Motivo = "Troca concluída com segurança; nova reserva liberada.",
+            Motivo = "Troca concluída. A outra VM já pode ser aberta.",
             ProximaAcao = null,
             AtualizadoEm = _relogio.GetUtcNow(),
             NovaReservaLiberada = true

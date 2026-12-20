@@ -89,7 +89,8 @@ public sealed class PassosTrocaAssistida(
         CancellationToken cancellationToken,
         bool jaConfirmadoNoNavegador = false)
     {
-        if (lerEstado().Situacao != SituacaoEstadoVm.Encerrada)
+        var situacao = lerEstado().Situacao;
+        if (situacao == SituacaoEstadoVm.Recente)
         {
             return ResultadoPassoTroca.Desconhecido("O notebook voltou a dar sinal depois do encerramento.", RodarEncerrar);
         }
@@ -102,7 +103,8 @@ public sealed class PassosTrocaAssistida(
                 "Encerre-a em Gerenciar sessões, no Colab, e retome a troca. Só uma VM pode ficar ligada.");
         }
 
-        if (consulta.ConsultaConfiavel)
+        // Se a VM foi reaberta e caiu, o Drive não diz mais "encerrada": só a pessoa pode liberar.
+        if (consulta.ConsultaConfiavel && situacao == SituacaoEstadoVm.Encerrada)
         {
             return ResultadoPassoTroca.Ok("O notebook encerrou e o Colab não lista nenhuma sessão.");
         }
@@ -128,7 +130,7 @@ public sealed class PassosTrocaAssistida(
             leitura.Mensagem, "Confira a pasta do Google Drive e retome a troca."),
         SituacaoEstadoVm.SemSinalRecente => ResultadoPassoTroca.Desconhecido(
             leitura.Mensagem,
-            "Abra o notebook. Se a VM ainda estiver ligada, rode a célula Encerrar. Se ela caiu, confira em Gerenciar sessões, no Colab."),
+            "Abra o notebook. Se a VM ainda estiver ligada, rode a célula Encerrar. Se ela caiu, cancele esta troca e abra a outra VM por aqui; a Central pede sua confirmação antes."),
         _ => null
     };
 

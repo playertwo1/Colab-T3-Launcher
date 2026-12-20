@@ -241,7 +241,7 @@
                                                            Foreground="{DynamicResource PincelTexto}"
                                                            TextWrapping="Wrap">
                                                     <Run Text="{Binding Nome, Mode=OneWay}" />
-                                                    <Run Text=" — " />
+                                                    <Run Text=" · " />
                                                     <Run Text="{Binding Endpoint, Mode=OneWay}" />
                                                 </TextBlock>
                                                 <TextBlock FontFamily="{StaticResource FonteTexto}"
@@ -386,9 +386,7 @@
                                                            Foreground="{DynamicResource PincelTexto}"
                                                            VerticalAlignment="Center"
                                                            TextWrapping="Wrap">
-                                                    <Run Text="{Binding Numero, Mode=OneWay}" FontWeight="SemiBold" />
-                                                    <Run Text=". " />
-                                                    <Run Text="{Binding Titulo, Mode=OneWay}" />
+                                                    <Run Text="{Binding Numero, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=". " /><Run Text="{Binding Titulo, Mode=OneWay}" />
                                                 </TextBlock>
 
                                                 <TextBlock Grid.Column="2"

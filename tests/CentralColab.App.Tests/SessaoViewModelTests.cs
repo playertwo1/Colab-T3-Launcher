@@ -368,6 +368,48 @@ public sealed class SessaoViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task VmReabertaQueCaiu_SoLiberaComConfirmacaoDaPessoa()
+    {
+        var armazenamento = new ArmazenamentoTrocaContado
+        {
+            Estado = new EstadoTrocaVmPersistido(
+                "t-caiu", ModalidadeVm.OpenCode, ModalidadeVm.Midia,
+                EstadoPassoTroca.ConfirmandoAusencia, EstadoPassoTroca.ConfirmandoAusencia,
+                [
+                    EstadoPassoTroca.AguardandoFimLoteOuCheckpoint, EstadoPassoTroca.SincronizandoEConfirmando,
+                    EstadoPassoTroca.ParandoPonteTelegram, EstadoPassoTroca.EncerrandoSessao
+                ],
+                null, null, DateTimeOffset.UtcNow, false)
+        };
+        GravarEstado(ModalidadeVm.OpenCode, "opencode", DateTimeOffset.UtcNow.AddHours(-2), "pronto");
+        var dialogo = new ServicoDialogoFalso { RespostaConfirmar = false };
+        using var vm = new SessaoViewModel(
+            CriarAjustes(), new ServicoSistemaFalso(), dialogo, new ControleSessaoFalso(), armazenamento);
+
+        await vm.AtualizarAsync();
+        Assert.Contains("interrompida", vm.ResumoTrocaTexto, StringComparison.Ordinal);
+
+        await vm.RetomarTrocaAsync();
+        Assert.True(vm.TemTrocaPendente);
+
+        dialogo.RespostaConfirmar = true;
+        await vm.RetomarTrocaAsync();
+        Assert.Equal(EstadoPassoTroca.Concluida, vm.EstadoTroca?.EstadoAtual);
+    }
+
+    [Fact]
+    public async Task ConferirSessoes_ListaVaziaNaoApareceComoConfirmada()
+    {
+        using var vm = new SessaoViewModel(
+            CriarAjustes(), new ServicoSistemaFalso(), new ServicoDialogoFalso(), new ControleSessaoFalso(), new ArmazenamentoTrocaContado());
+
+        await vm.ConferirSessoesAsync();
+
+        Assert.Equal(EstadoItem.Desconhecido, vm.EstadoConsulta);
+        Assert.Contains("Gerenciar sessões", vm.DetalheConsultaTexto, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ModoCaptura_NaoTocaDiscoProcessoOuDialogo()
     {
         GravarEstado(ModalidadeVm.OpenCode, "opencode", DateTimeOffset.UtcNow, "pronto");

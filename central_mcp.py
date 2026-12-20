@@ -231,7 +231,7 @@ def tarefa_resultado(tarefa_id: str) -> dict:
         confere = resultado.pop("sha256") == _hash(resultado) and resultado["pedido_sha256"] == pedido["sha256"]
     except (OSError, ValueError, KeyError, AttributeError):
         return {"situacao": "ilegivel", "detalhe": "O resultado ainda pode estar sendo sincronizado."}
-    return {"situacao": "concluida", **resultado} if confere else {
+    return {"situacao": "falhou" if "erro" in resultado else "concluida", **resultado} if confere else {
         "situacao": "rejeitada", "detalhe": "O resultado não corresponde a este pedido e foi ignorado."}
 
 

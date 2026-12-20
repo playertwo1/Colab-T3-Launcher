@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows.Input;
 using CentralColab.App.Comum;
 using CentralColab.App.Servicos;
@@ -154,7 +155,7 @@ public sealed class SessaoViewModel : Pagina, IDisposable
         (EstadoPassoTroca.ParandoPonteTelegram, "Confirmar parada do bot do Telegram"),
         (EstadoPassoTroca.EncerrandoSessao, "Encerrar sessão vinculada"),
         (EstadoPassoTroca.ConfirmandoAusencia, "Confirmar ausência da sessão"),
-        (EstadoPassoTroca.LiberandoNovaReserva, "Liberar nova reserva")
+        (EstadoPassoTroca.LiberandoNovaReserva, "Liberar a outra VM")
     ];
 
     private readonly AjustesCompartilhados _ajustes;
@@ -199,7 +200,7 @@ public sealed class SessaoViewModel : Pagina, IDisposable
             nome: "Sessão",
             icone: "\uE8AB",
             titulo: "Escolher uma VM",
-            subtitulo: "Uma VM por vez — abra o notebook ou faça a troca assistida",
+            subtitulo: "Use uma VM por vez. Abra o notebook ou faça a troca assistida.",
             nota: TextoAvisoPagina,
             slug: "sessao")
     {
@@ -641,9 +642,10 @@ public sealed class SessaoViewModel : Pagina, IDisposable
                     break;
 
                 case EstadoConsultaSessoes.ListaVazia:
-                    EstadoConsulta = EstadoItem.Ok;
-                    EstadoConsultaTexto = "Nenhuma sessão ativa";
-                    DetalheConsultaTexto = resultado.Mensagem;
+                    // A CLI pode não enxergar VMs abertas pelo navegador: lista vazia não é prova.
+                    EstadoConsulta = EstadoItem.Desconhecido;
+                    EstadoConsultaTexto = "O Colab não listou nenhuma sessão";
+                    DetalheConsultaTexto = "Uma VM aberta pelo navegador pode não aparecer aqui. Para ter certeza, confira em Gerenciar sessões, no Colab.";
                     break;
 
                 default:
@@ -725,6 +727,10 @@ public sealed class SessaoViewModel : Pagina, IDisposable
         {
             Aviso = new AvisoPagina(ex.Message, EstadoItem.Atencao);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Aviso = new AvisoPagina(TextoFalhaGravacao, EstadoItem.Erro);
+        }
         finally
         {
             AtualizarComandos();
@@ -775,7 +781,7 @@ public sealed class SessaoViewModel : Pagina, IDisposable
             Aviso = final.EstadoAtual switch
             {
                 EstadoPassoTroca.Concluida => new AvisoPagina(
-                    final.Motivo ?? "Troca concluída com segurança; nova reserva liberada.",
+                    final.Motivo ?? "Troca concluída. A outra VM já pode ser aberta.",
                     EstadoItem.Ok),
                 EstadoPassoTroca.Interrompida => new AvisoPagina(
                     final.Motivo ?? "Troca interrompida. Veja o motivo e a próxima ação abaixo.",
@@ -789,6 +795,10 @@ public sealed class SessaoViewModel : Pagina, IDisposable
         catch (InvalidOperationException ex)
         {
             Aviso = new AvisoPagina(ex.Message, EstadoItem.Atencao);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Aviso = new AvisoPagina(TextoFalhaGravacao, EstadoItem.Erro);
         }
         finally
         {
@@ -920,6 +930,14 @@ public sealed class SessaoViewModel : Pagina, IDisposable
         MotivoTrocaTexto = estado.Motivo;
         ProximaAcaoTrocaTexto = estado.ProximaAcao;
 
+        var paradaNoMeio = !Trocando && EhTrocaPendente(estado) && estado.EstadoAtual != EstadoPassoTroca.Interrompida;
+        if (paradaNoMeio)
+        {
+            ResumoTrocaTexto = $"Troca interrompida ({rotuloDirecao})";
+            MotivoTrocaTexto = "A Central foi fechada durante a troca.";
+            ProximaAcaoTrocaTexto = "Retome a troca. A Central confere o estado outra vez antes de continuar.";
+        }
+
         var concluidos = estado.PassosConcluidos.ToHashSet();
         foreach (var item in PassosTroca)
         {
@@ -928,7 +946,7 @@ public sealed class SessaoViewModel : Pagina, IDisposable
                 item.Estado = EstadoItem.Ok;
                 item.SituacaoTexto = "Concluído";
             }
-            else if (estado.EstadoAtual == EstadoPassoTroca.Interrompida && estado.ProximoPasso == item.Passo)
+            else if ((paradaNoMeio || estado.EstadoAtual == EstadoPassoTroca.Interrompida) && estado.ProximoPasso == item.Passo)
             {
                 item.Estado = EstadoItem.Atencao;
                 item.SituacaoTexto = "Interrompido";
@@ -985,7 +1003,7 @@ public sealed class SessaoViewModel : Pagina, IDisposable
             (cartao.SituacaoTexto, cartao.Estado) = leituraPropria.Situacao switch
             {
                 SituacaoEstadoVm.Recente => ($"Sinal recente{sufixoIdade}", EstadoItem.Ok),
-                SituacaoEstadoVm.SemSinalRecente => ($"Sem sinal recente{sufixoIdade} — a VM pode ter caído ou o Drive pode estar atrasado", EstadoItem.Atencao),
+                SituacaoEstadoVm.SemSinalRecente => ($"Sem sinal recente{sufixoIdade}. A VM pode ter caído ou o Drive pode estar atrasado", EstadoItem.Atencao),
                 SituacaoEstadoVm.Encerrada => ($"Encerrada{sufixoIdade}", EstadoItem.Desconhecido),
                 SituacaoEstadoVm.Ilegivel => ("Estado ilegível no Drive", EstadoItem.Erro),
                 _ => ("Nenhuma sessão registrada", EstadoItem.Desconhecido)
@@ -1013,6 +1031,9 @@ public sealed class SessaoViewModel : Pagina, IDisposable
             cartao.MotivoBloqueio = null;
         }
     }
+
+    private const string TextoFalhaGravacao =
+        "Não consegui gravar o andamento da troca neste PC, então parei. Confira o espaço em disco e retome a troca.";
 
     private bool PodeIniciarTroca() =>
         !_modoCaptura &&
