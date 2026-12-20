@@ -1,5 +1,63 @@
 # Colab-T3 Launcher
 
+Controle uma sessão do Google Colab pelo Windows e use o OpenCode no T3. O projeto atual integra scripts Windows, Ubuntu no WSL e uma ponte MCP. A próxima versão reunirá **programação com Glimmer** e **conversão de mídia AV1** em um aplicativo Windows.
+
+[Primeiro uso](#requisitos-e-primeiro-uso) · [Roadmap V0–V12](docs/roadmap/DUAS-VMS.md) · [13 telas](docs/roadmap/duas-vms/TELAS.md) · [Prompt para Claude](docs/roadmap/duas-vms/EXECUCAO.md)
+
+> **Estado do projeto** — A interface WinForms tem uma falha relatada. Para usar o menu atual, execute `Colab-T3.bat --legacy` no Windows. O novo EXE ainda está em planejamento. As imagens abaixo são referências de design com dados fictícios.
+
+## Qual modo escolher?
+
+![Proposta da central Windows com escolha entre OpenCode e Mídia AV1](docs/roadmap/duas-vms/telas/V4-sessao.svg)
+
+| Quero… | Hoje | Na central planejada |
+|---|---|---|
+| Programar no T3 | Configurar OpenCode no menu e selecionar o perfil | Usar Glimmer com seis subagentes e restaurar a sessão |
+| Consultar gastos | Executar `colab usage` no Ubuntu autenticado | Acompanhar saldo, taxa e estimativa com horário da leitura |
+| Processar arquivos | Executar Python pelo MCP em uma sessão existente | Analisar a fila, converter um arquivo piloto e conferir o resultado |
+| Recuperar um trabalho | Salvar os arquivos importantes fora da VM antes de parar | Conferir o retorno pelo Drive e retomar itens pendentes |
+
+## Como os dados vão circular
+
+```mermaid
+flowchart TB
+    PC["Windows · Central Colab"] --> C{"Escolher uma sessão"}
+    C --> A["OpenCode · Glimmer"]
+    C --> B["Mídia · AV1"]
+    A <-->|Projetos e sessões| D[("Google Drive")]
+    D -->|Entrada| B
+    B -->|MKV verificado| D
+    D <-->|Sincronização| PC
+    T["T3 Code"] -->|Ferramentas MCP| PC
+```
+
+**Uma L4 por vez.** Antes de trocar de modo, a central deverá concluir a cópia pendente, confirmar a parada da sessão atual e só então permitir outra reserva. Fechar a janela não garante que a cobrança parou.
+
+| Sincronização | Unidades de computação |
+|---|---|
+| [![Checagem do Drive](docs/roadmap/duas-vms/telas/V2-drive.svg)](docs/roadmap/duas-vms/V2-drive.md) | [![Saldo e taxa da conta](docs/roadmap/duas-vms/telas/V3-consumo.svg)](docs/roadmap/duas-vms/V3-consumo.md) |
+| Drive aberto não garante que o arquivo chegou. A confirmação deve vir da outra ponta. | A 4,2 UC/h, 20 minutos equivalem a 1,4 UC estimadas. Outras sessões podem alterar o saldo. |
+
+## Duas jornadas de uso planejadas
+
+### Programar com o OpenCode
+
+Abra o projeto em `opencode-glimmer-colab/workspace/`, confira o modelo e rode uma tarefa pequena. Revise o diff no PC e confirme o último backup antes de desligar. A inferência acontece na VM do Google. Um agente com permissão total pode acessar os dados montados.
+
+![Glimmer com contexto solicitado e medição pendente](docs/roadmap/duas-vms/telas/V5-opencode.svg)
+
+### Converter mídia própria
+
+Coloque um arquivo em `midia-av1/entrada/`. Confirme o upload, revise conflitos e teste primeiro com `LIMITE=1`. Confira imagem, áudio e legendas no aparelho de destino antes de ampliar a fila. O MKV verificado volta para `midia-av1/biblioteca/`. A VM preserva o original.
+
+![Validação do primeiro arquivo AV1](docs/roadmap/duas-vms/telas/V9-conversao.svg)
+
+O acesso por Tailscale e Telegram depende da compatibilidade com as [regras do Colab](https://research.google.com/colaboratory/faq.html) e de testes reais. Consulte [limites, alternativas e critérios de validação](docs/roadmap/duas-vms/DECISOES.md).
+
+---
+
+## Operação da versão atual
+
 ## Usar a VM como máquina externa pelo MCP
 
 Inicie a VM normalmente pelo launcher. Ative a integração local com PowerShell 7 na pasta do projeto.
