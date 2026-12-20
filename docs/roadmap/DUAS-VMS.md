@@ -2,12 +2,12 @@
 
 [Executar todas as fases com Claude](duas-vms/EXECUCAO.md)
 
-**20/12/2026 · V0 em validação.** Uma L4 por vez. [Decisões, riscos e fontes](duas-vms/DECISOES.md) · [Galeria das telas](duas-vms/TELAS.md)
+**20/12/2026 · V0 e V1 em validação.** Uma L4 por vez. [Decisões, riscos e fontes](duas-vms/DECISOES.md) · [Galeria das telas](duas-vms/TELAS.md)
 
 | Fase | Resultado | Aceite | Estado |
 |---|---|---|---|
 | V0 | [Validar os notebooks v3](duas-vms/V0-base.md) | CP0 | Em validação · [evidências](../evidencias/V0.md) |
-| V1 | [Instalar e abrir o EXE](duas-vms/V1-windows.md) | CP1 | Não iniciada |
+| V1 | [Instalar e abrir o EXE](duas-vms/V1-windows.md) | CP1 | Em validação · [evidências](../evidencias/V1.md) |
 | V2 | [Conferir a sincronização](duas-vms/V2-drive.md) | CP2 | Não iniciada |
 | V3 | [Acompanhar unidades de computação](duas-vms/V3-consumo.md) | CP3 | Não iniciada |
 | V4 | [Escolher uma VM](duas-vms/V4-sessao.md) | CP4 | Não iniciada |

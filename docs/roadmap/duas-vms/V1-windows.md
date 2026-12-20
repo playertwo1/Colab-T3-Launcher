@@ -1,6 +1,6 @@
 # V1 · Instalar e abrir o EXE
 
-**Não iniciada** · [Índice](../DUAS-VMS.md) · [Decisões](DECISOES.md) · Pré-requisito — CP0.
+**Em validação** · [Evidências](../../evidencias/V1.md) · [Índice](../DUAS-VMS.md) · [Decisões](DECISOES.md) · Pré-requisito — CP0.
 
 ![Instalar e abrir o EXE](telas/V1-windows.svg)
 
@@ -8,7 +8,7 @@
 
 - [ ] **V1.1** Provar C# WPF .NET LTS autocontido win-x64, MVVM e instalador por usuário. Empacotar adaptadores versionados. Janela deve iniciar sem PowerShell, WSL ou internet. Oferecer diagnóstico de dependências sem elevar o app.
 - [ ] **V1.2** Migrar Iniciar, Parar VM, Cancelar espera L4, Atualizar, Configurar OpenCode, logs, fases, GPU, VRAM, Ollama e seis perfis incluindo Maya em Compatibilidade. Respeitar confirmações, conta e ausência de troca automática.
-- [ ] **V1.3** Processo WSL assíncrono com argumentos separados, stdout e stderr drenados, timeout e reconciliação. Fechar janela oferece manter sessão ou encerrar com verificação. Preservar BAT como recuperação.
+- [x] **V1.3** Processo WSL assíncrono com argumentos separados, stdout e stderr drenados, timeout e reconciliação. Fechar janela oferece manter sessão ou encerrar com verificação. Preservar BAT como recuperação.
 
 ## Aceite CP1
 
