@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResultadoSondaDrive, SituacaoDrive } from '../lib/contratos-drive';
 import {
   chaveAcaoDrive,
+  detalheRaizDrive,
   ESTADO_INICIAL_DRIVE,
   escolherPastaERelerDrive,
   motivoSemRaiz,
@@ -176,6 +177,24 @@ describe('apresentação', () => {
       'Encontrada automaticamente (não salva)',
     );
     expect(origemRaiz(situacaoSemRaiz)).toBe('Nenhuma pasta efetiva');
+  });
+
+  it('detalhe da raiz mostra a origem uma vez só, mesmo quando o Rust já a traz no detalhe', () => {
+    const automatica = {
+      ...situacaoComRaiz,
+      raiz: {
+        ...situacaoComRaiz.raiz,
+        escolhaUsuarioPrevaleceu: false,
+        detalhe: 'Encontrada automaticamente (não salva): D:\\Meu Drive',
+      },
+    };
+    expect(detalheRaizDrive(automatica)).toBe('Encontrada automaticamente (não salva): D:\\Meu Drive');
+    expect(detalheRaizDrive(situacaoComRaiz)).toBe(
+      'Escolhida manualmente (salva nos ajustes). Pasta escolhida legível: D:\\Meu Drive',
+    );
+    expect(detalheRaizDrive(situacaoSemRaiz)).toBe(
+      'Nenhuma pasta efetiva. Nenhuma pasta Meu Drive acessível encontrada.',
+    );
   });
 
   it('candidata que esgotou o tempo mostra a mensagem própria', () => {

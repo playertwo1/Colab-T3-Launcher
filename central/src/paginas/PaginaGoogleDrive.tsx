@@ -19,8 +19,8 @@ import {
   mensagemPadraoDrive,
   MENSAGEM_MOTIVO_EMITIR,
   motivoSemRaiz,
+  detalheRaizDrive,
   ocupadoDrive,
-  origemRaiz,
   podeAbrirPasta,
   podeEmitirSonda,
   podeVerificarSonda,
@@ -124,7 +124,7 @@ export function PaginaGoogleDrive() {
           rotulo: 'Pasta Meu Drive',
           valor: situacao.raiz.raizEfetiva ?? 'Não encontrada',
           estado: NIVEL_PARA_ESTADO[situacao.raiz.nivel],
-          detalhe: `${origemRaiz(situacao)}. ${situacao.raiz.detalhe}`,
+          detalhe: detalheRaizDrive(situacao),
         },
         {
           rotulo: 'Último salvamento',

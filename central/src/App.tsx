@@ -1,7 +1,9 @@
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { useEffect, useRef } from 'react';
 import { BarraLateral } from './components/BarraLateral';
 import { useNavegacao } from './estado/navegacao';
-import { buscarPagina } from './paginas/catalogo';
+import { buscarPagina, type SlugPagina } from './paginas/catalogo';
+import { conteudoDaPagina } from './paginas/conteudo-pagina';
 import { PaginaConfiguracoes } from './paginas/PaginaConfiguracoes';
 import { PaginaConsumo } from './paginas/PaginaConsumo';
 import { PaginaDiagnostico } from './paginas/PaginaDiagnostico';
@@ -10,32 +12,43 @@ import { PaginaMidia } from './paginas/PaginaMidia';
 import { PaginaOpenCode } from './paginas/PaginaOpenCode';
 import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
 
-function ConteudoPagina() {
-  const slug = useNavegacao((estado) => estado.paginaAtual);
+/**
+ * Recebe o slug do pai em vez de ler o store. Durante a saída do `AnimatePresence`, o bloco que
+ * sai mantém o slug antigo; se lesse o store, montaria a página nova duas vezes (e, no Google Drive,
+ * a cópia que sai chamaria `drive_procurar` e seguraria a trava do Rust).
+ */
+function ConteudoPagina({ slug }: { slug: SlugPagina }) {
   const pagina = buscarPagina(slug);
-  if (pagina.slug === 'diagnostico') {
-    return <PaginaDiagnostico />;
+  switch (conteudoDaPagina(slug)) {
+    case 'diagnostico':
+      return <PaginaDiagnostico />;
+    case 'consumo':
+      return <PaginaConsumo />;
+    case 'configuracoes':
+      return <PaginaConfiguracoes />;
+    case 'google-drive':
+      return <PaginaGoogleDrive />;
+    case 'opencode':
+      return <PaginaOpenCode />;
+    case 'midia-av1':
+      return <PaginaMidia />;
+    case 'nao-migrada':
+      return <PaginaNaoMigrada nome={pagina.nome} />;
   }
-  if (pagina.slug === 'consumo') {
-    return <PaginaConsumo />;
-  }
-  if (pagina.slug === 'configuracoes') {
-    return <PaginaConfiguracoes />;
-  }
-  if (pagina.slug === 'google-drive') {
-    return <PaginaGoogleDrive />;
-  }
-  if (pagina.slug === 'opencode') {
-    return <PaginaOpenCode />;
-  }
-  if (pagina.slug === 'midia-av1') {
-    return <PaginaMidia />;
-  }
-  return <PaginaNaoMigrada nome={pagina.nome} />;
 }
 
 export function App() {
   const slug = useNavegacao((estado) => estado.paginaAtual);
+  const conteudoRef = useRef<HTMLElement>(null);
+
+  // Ao trocar de página, a rolagem volta ao topo para o título da página nova aparecer. O foco não
+  // é movido: quem trocou de página (a barra lateral) continua com o foco onde estava.
+  useEffect(() => {
+    const conteudo = conteudoRef.current;
+    if (conteudo) {
+      conteudo.scrollTop = 0;
+    }
+  }, [slug]);
 
   return (
     // reducedMotion="user" faz o motion respeitar prefers-reduced-motion.
@@ -48,7 +61,12 @@ export function App() {
       </a>
       <div className="flex h-full">
         <BarraLateral />
-        <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto p-6 outline-none">
+        <main
+          ref={conteudoRef}
+          id="conteudo"
+          tabIndex={-1}
+          className="min-w-0 flex-1 overflow-y-auto p-6 outline-none"
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={slug}
@@ -57,7 +75,7 @@ export function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
             >
-              <ConteudoPagina />
+              <ConteudoPagina slug={slug} />
             </motion.div>
           </AnimatePresence>
         </main>

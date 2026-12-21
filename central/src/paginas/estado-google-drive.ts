@@ -191,6 +191,19 @@ export function origemRaiz(situacao: SituacaoDrive): string {
     : 'Encontrada automaticamente (não salva)';
 }
 
+/**
+ * Detalhe da linha "Pasta Meu Drive". O Rust já põe a origem no próprio detalhe ("Encontrada
+ * automaticamente (não salva): C:\\..."), então ela só é prefixada quando o detalhe ainda não a traz.
+ */
+export function detalheRaizDrive(situacao: SituacaoDrive): string {
+  const origem = origemRaiz(situacao);
+  const detalhe = situacao.raiz.detalhe.trim();
+  if (detalhe === '') {
+    return origem;
+  }
+  return detalhe.startsWith(origem) ? detalhe : `${origem}. ${detalhe}`;
+}
+
 export function textoDetalheCandidata(candidata: CandidataDrive): string {
   if (candidata.tempoEsgotado) {
     return 'Tempo esgotado ao verificar.';
