@@ -14,6 +14,7 @@ import {
   reduzirDrive,
   sondaApresentada,
   textoDetalheCandidata,
+  textoUltimoSync,
   type EstadoPaginaDrive,
 } from './estado-google-drive';
 
@@ -177,7 +178,7 @@ describe('apresentação', () => {
     expect(origemRaiz({ ...situacaoComRaiz, raiz: { ...situacaoComRaiz.raiz, escolhaUsuarioPrevaleceu: false } })).toBe(
       'Encontrada automaticamente (não salva)',
     );
-    expect(origemRaiz(situacaoSemRaiz)).toBe('Nenhuma pasta efetiva');
+    expect(origemRaiz(situacaoSemRaiz)).toBe('Nenhuma pasta encontrada');
   });
 
   it('detalhe da raiz mostra a origem uma vez só, mesmo quando o Rust já a traz no detalhe', () => {
@@ -193,9 +194,29 @@ describe('apresentação', () => {
     expect(detalheRaizDrive(situacaoComRaiz)).toBe(
       'Escolhida manualmente (salva nos ajustes). Pasta escolhida legível: D:\\Meu Drive',
     );
-    expect(detalheRaizDrive(situacaoSemRaiz)).toBe(
-      'Nenhuma pasta efetiva. Nenhuma pasta Meu Drive acessível encontrada.',
-    );
+    // Sem pasta, o detalhe do Rust já diz "Nenhuma pasta…": a origem não repete a mesma frase.
+    expect(detalheRaizDrive(situacaoSemRaiz)).toBe('Nenhuma pasta Meu Drive acessível encontrada.');
+  });
+
+  it('detalhe curto que só repete a origem não aparece duas vezes', () => {
+    const automatica = {
+      ...situacaoComRaiz,
+      raiz: { ...situacaoComRaiz.raiz, escolhaUsuarioPrevaleceu: false, detalhe: 'Pasta encontrada automaticamente.' },
+    };
+    const manual = {
+      ...situacaoComRaiz,
+      raiz: { ...situacaoComRaiz.raiz, escolhaUsuarioPrevaleceu: true, detalhe: 'Pasta escolhida manualmente.' },
+    };
+    expect(detalheRaizDrive(automatica)).toBe('Encontrada automaticamente (não salva)');
+    expect(detalheRaizDrive(manual)).toBe('Escolhida manualmente (salva nos ajustes)');
+  });
+
+  it('último sincronismo troca o nome do arquivo por texto de pessoa', () => {
+    expect(textoUltimoSync('Sem registro ultimo-sync.json ainda.')).toBe('Ainda não há registro de sincronismo.');
+    expect(textoUltimoSync('Arquivo ultimo-sync.json parcial ou inválido: x')).toBe('Registro de sincronismo parcial ou inválido: x');
+    expect(textoUltimoSync('Último sincronismo há 12 min.')).toBe('Último sincronismo há 12 min.');
+    expect(textoUltimoSync(null)).toBe('Ainda não há registro de sincronismo.');
+    expect(textoUltimoSync('Falha em ultimo-sync.json agora')).not.toContain('.json');
   });
 
   it('candidata que esgotou o tempo mostra a mensagem própria', () => {

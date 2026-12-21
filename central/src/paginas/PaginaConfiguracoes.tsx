@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { LoaderCircle, Save } from 'lucide-react';
+import { CircleDot, LoaderCircle, Save } from 'lucide-react';
 import { Aviso, type NivelAviso } from '../components/Aviso';
 import { Botao } from '../components/ui/button';
 import { carregarAjustes, ErroSalvarAjustes, salvarAjustes } from '../lib/ajustes';
 import { ErroComando } from '../lib/comando';
 import { ContratoInvalidoError } from '../lib/validacao';
-import type { AjustesUsuario, CampoAjuste, EntradaAjustes, RespostaAjustes } from '../lib/contratos-ajustes';
-import { formatarDecimalEntrada } from '../lib/formatacao';
+import type { CampoAjuste, EntradaAjustes, RespostaAjustes } from '../lib/contratos-ajustes';
 import { usePreferenciaAltoContraste, usePreferenciaMovimentoReduzido } from '../lib/preferencias';
 import { cn } from '../lib/utils';
+import { formularioDe, temAlteracaoPendente } from './estado-configuracoes';
 
 type Situacao =
   | { tipo: 'carregando' }
@@ -27,17 +27,6 @@ const CAMPOS_ORDEM: CampoAjuste[] = [
   'taxaHorariaMaxima',
   'intervaloConsultaSegundos',
 ];
-
-function formularioDe(ajustes: AjustesUsuario): EntradaAjustes {
-  return {
-    notebookOpencode: ajustes.notebookOpencode ?? '',
-    notebookMidia: ajustes.notebookMidia ?? '',
-    alertasAtivos: ajustes.alertasAtivos,
-    saldoMinimo: formatarDecimalEntrada(ajustes.saldoMinimo),
-    taxaHorariaMaxima: formatarDecimalEntrada(ajustes.taxaHorariaMaxima),
-    intervaloConsultaSegundos: String(ajustes.intervaloConsultaSegundos),
-  };
-}
 
 function mensagemDe(erro: unknown, padrao: string): string {
   if (erro instanceof ErroComando || erro instanceof ContratoInvalidoError) {
@@ -121,6 +110,8 @@ export function PaginaConfiguracoes() {
 
   function alterar(campo: keyof EntradaAjustes, valor: string | boolean) {
     setFormulario((atual) => (atual ? { ...atual, [campo]: valor } : atual));
+    // "Configurações salvas." deixa de valer assim que a pessoa mexe de novo.
+    setStatus((atual) => (atual?.nivel === 'ok' ? null : atual));
     setErros((atuais) => {
       if (!(campo in atuais)) {
         return atuais;
@@ -170,6 +161,9 @@ export function PaginaConfiguracoes() {
     }
   }
 
+  const pendente =
+    situacao.tipo === 'pronto' && formulario !== null && temAlteracaoPendente(formulario, situacao.resposta.ajustes);
+
   return (
     <section aria-labelledby="titulo-configuracoes" className="space-y-5">
       <header>
@@ -183,7 +177,7 @@ export function PaginaConfiguracoes() {
 
       {situacao.tipo === 'carregando' && (
         <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm">
-          <LoaderCircle aria-hidden="true" className="size-5 animate-spin text-andamento" />
+          <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin text-andamento" />
           <span>Carregando configurações…</span>
         </div>
       )}
@@ -329,10 +323,18 @@ export function PaginaConfiguracoes() {
             </p>
           </section>
 
-          <div className="sticky bottom-0 flex justify-end border-t border-borda bg-fundo py-3">
+          <div className="barra-fixa sticky -bottom-6 z-10 -mx-6 flex items-center justify-end gap-4 border-t border-borda bg-fundo px-6 py-3">
+            <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-atencao">
+              {pendente && (
+                <>
+                  <CircleDot aria-hidden="true" className="size-4 shrink-0" />
+                  <span>Alterações não salvas</span>
+                </>
+              )}
+            </p>
             <Botao type="submit" disabled={salvando} aria-busy={salvando || undefined}>
               {salvando ? (
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
               ) : (
                 <Save aria-hidden="true" className="size-4" />
               )}

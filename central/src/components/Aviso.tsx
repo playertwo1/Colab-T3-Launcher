@@ -1,6 +1,7 @@
 import { CircleCheck, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/utils';
+import { Botao } from './ui/button';
 
 export type NivelAviso = 'ok' | 'atencao' | 'erro' | 'info';
 
@@ -17,21 +18,28 @@ interface PropsAviso {
   /** `alert` interrompe a leitura de tela (erros); `status` anuncia sem interromper. */
   papel?: 'alert' | 'status';
   className?: string;
+  /** Caminho para resolver o que o aviso descreve (ex.: abrir a página que corrige). */
+  acao?: { rotulo: string; aoAcionar: () => void };
 }
 
 /** Faixa de aviso. O ícone e o rótulo do nível garantem que a informação não depende da cor. */
-export function Aviso({ nivel, children, papel = 'status', className }: PropsAviso) {
+export function Aviso({ nivel, children, papel = 'status', className, acao }: PropsAviso) {
   const { icone: Icone, cor, rotulo } = APRESENTACAO[nivel];
   return (
     <div
       role={papel}
-      className={cn('flex items-start gap-3 rounded-lg border bg-superficie p-4 text-sm', cor, className)}
+      className={cn('flex gap-3 rounded-lg border bg-superficie p-4 text-sm', acao ? 'items-center' : 'items-start', cor, className)}
     >
       <Icone aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <div className="min-w-0 text-texto">
+      <div className="min-w-0 flex-1 text-texto">
         <span className="sr-only">{rotulo}: </span>
         {children}
       </div>
+      {acao && (
+        <Botao variante="fantasma" className="shrink-0" onClick={acao.aoAcionar}>
+          {acao.rotulo}
+        </Botao>
+      )}
     </div>
   );
 }

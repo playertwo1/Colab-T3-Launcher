@@ -11,6 +11,7 @@ import {
   problemasDoRelatorio,
   reduzirVm,
   resumoRelatorio,
+  rotuloDaChave,
   situacaoApresentada,
   textoSemProblemas,
   type EstadoPaginaVm,
@@ -187,12 +188,38 @@ describe('apresentação do OpenCode', () => {
   });
 });
 
+describe('rótulos dos totais da VM', () => {
+  it('traduz as chaves conhecidas, em camelCase ou snake_case', () => {
+    expect(rotuloDaChave('semLegendaPtBr')).toBe('Sem legenda pt-BR');
+    expect(rotuloDaChave('sem_legenda_pt_br')).toBe('Sem legenda pt-BR');
+    expect(rotuloDaChave('saidaDanificada')).toBe('Saída danificada');
+    expect(rotuloDaChave('convertidos')).toBe('Convertidos');
+    expect(rotuloDaChave('em_fila')).toBe('Em fila');
+  });
+
+  it('chave nova vira palavras separadas, nunca a chave crua', () => {
+    expect(rotuloDaChave('arquivosIgnorados')).toBe('Arquivos ignorados');
+    expect(rotuloDaChave('total_de_itens')).toBe('Total de itens');
+    expect(rotuloDaChave('arquivosIgnorados')).not.toMatch(/[a-z][A-Z]/);
+  });
+
+  it('a linha "Totais da VM" usa os rótulos e números pt-BR', () => {
+    const resposta: RespostaVm = {
+      ...respostaComEstado,
+      estado: { ...estadoRecente, totais: { convertidos: 12, semLegendaPtBr: 2, falhas: 1000 } },
+    };
+    const linha = linhasMidia(resposta).find((l) => l.rotulo === 'Totais da VM');
+    expect(linha?.valor).toBe('Convertidos: 12 • Sem legenda pt-BR: 2 • Falhas: 1.000');
+    expect(linha?.valor).not.toContain('semLegendaPtBr');
+  });
+});
+
 describe('apresentação da Mídia AV1', () => {
   it('mostra totais da VM e o resumo do relatório com economia em GB', () => {
     const linhas = linhasMidia(respostaComEstado);
     const resumo = resumoRelatorio(relatorio);
 
-    expect(linhas.find((l) => l.rotulo === 'Totais da VM')?.valor).toBe('convertidos hoje: 3 • em fila: 0');
+    expect(linhas.find((l) => l.rotulo === 'Totais da VM')?.valor).toBe('Convertidos hoje: 3 • Em fila: 0');
     expect(resumo.find((r) => r.rotulo === 'Convertidos')?.valor).toBe('4');
     expect(resumo.find((r) => r.rotulo === 'Sem legenda pt-BR')?.valor).toBe('Desconhecido');
     expect(resumo.find((r) => r.rotulo.startsWith('Economia'))?.valor).toBe('1,50 GB (2 com ambos os tamanhos)');

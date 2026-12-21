@@ -8,6 +8,7 @@ import { Botao } from '../components/ui/button';
 import { abrirNotebook, cancelarTroca, conferirSessoes, estadoSessao, iniciarTroca, ouvirEventosTroca, retomarTroca } from '../lib/sessao';
 import type { CartaoModalidade, Modalidade, PassoTroca } from '../lib/contratos-sessao';
 import { ErroComando } from '../lib/comando';
+import { useNavegacao } from '../estado/navegacao';
 import {
   ESTADO_INICIAL_SESSAO,
   instrucaoDaResposta,
@@ -20,8 +21,9 @@ import {
   podeCancelarTroca,
   podeIniciarTroca,
   podeRetomarTroca,
+  precisaConfigurarDrive,
   reduzirSessao,
-  resumoTroca,
+  resumoTrocaVisivel,
   TEXTO_CONFERENCIA_DEMORA,
   TEXTO_NAVEGADOR_MENSAGEM,
   TEXTO_NAVEGADOR_NAO,
@@ -64,6 +66,7 @@ export function PaginaSessao() {
   const iniciadoRef = useRef(false);
   // Trava síncrona: dois cliques antes do re-render não disparam duas operações.
   const ocupadoRef = useRef(false);
+  const irPara = useNavegacao((navegacao) => navegacao.selecionar);
 
   const recarregar = useCallback(async () => {
     despachar({ tipo: 'estado', sessao: await estadoSessao() });
@@ -224,6 +227,7 @@ export function PaginaSessao() {
   const cartoes = sessao?.cartoes ?? [];
   const direcoes = sessao?.direcoes ?? [];
   const passos: PassoTroca[] = troca?.passos ?? sessao?.passos ?? [];
+  const semDrive = precisaConfigurarDrive(sessao);
 
   return (
     <section aria-labelledby="titulo-sessao" aria-busy={ocupada || undefined} className="space-y-5">
@@ -235,13 +239,6 @@ export function PaginaSessao() {
         <p className="mt-1 text-xs text-texto-suave">{TEXTO_NOTA_SESSAO}</p>
       </header>
 
-      {operacao !== null && (
-        <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm">
-          <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin text-andamento" />
-          <span>{rotuloOperacao(operacao)}</span>
-        </div>
-      )}
-
       {erro && (
         <ErroAcao
           titulo="Não foi possível concluir a ação na sessão."
@@ -251,7 +248,17 @@ export function PaginaSessao() {
         />
       )}
 
-      {avisoVisivel && <Aviso nivel={nivelDaFaixa(avisoVisivel.nivel)} papel="status">{avisoVisivel.texto}</Aviso>}
+      {semDrive ? (
+        <Aviso
+          nivel={avisoVisivel ? nivelDaFaixa(avisoVisivel.nivel) : 'atencao'}
+          acao={{ rotulo: 'Configurar o Google Drive', aoAcionar: () => irPara('google-drive') }}
+        >
+          {/* Sem a pasta do Drive nada abre nem troca: o botão leva até onde ela se configura. */}
+          {avisoVisivel?.texto ?? 'Configure a pasta do Google Drive.'}
+        </Aviso>
+      ) : (
+        avisoVisivel && <Aviso nivel={nivelDaFaixa(avisoVisivel.nivel)} papel="status">{avisoVisivel.texto}</Aviso>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <Botao onClick={() => executar({ tipo: 'atualizar' })} disabled={ocupada}>
@@ -262,6 +269,15 @@ export function PaginaSessao() {
           <Search aria-hidden="true" className="size-4" />
           Conferir sessões no Colab
         </Botao>
+        {/* Andamento na própria fileira de botões: aparece sem empurrar o conteúdo da página. */}
+        <p role="status" aria-live="polite" className="flex min-h-5 items-center gap-2 text-sm">
+          {operacao !== null && (
+            <>
+              <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin text-andamento" />
+              <span>{rotuloOperacao(operacao)}</span>
+            </>
+          )}
+        </p>
       </div>
       <p id="nota-conferir" className="text-xs text-texto-suave">
         {TEXTO_CONFERENCIA_DEMORA}
@@ -313,7 +329,7 @@ export function PaginaSessao() {
           Troca assistida
         </h2>
         <p className="text-sm text-texto-suave" role="status">
-          {resumoTroca(troca, sessao?.resumoTroca ?? '')}
+          {resumoTrocaVisivel(estado)}
         </p>
         {troca?.motivo && <p className="text-sm text-atencao">{troca.motivo}</p>}
         {troca?.proximaAcao && <p className="text-sm text-texto-suave">Próxima ação: {troca.proximaAcao}</p>}
@@ -325,6 +341,7 @@ export function PaginaSessao() {
               <label key={opcao.rotulo} className="flex items-center gap-2 text-sm">
                 <input
                   type="radio"
+                  className="radio-central"
                   name="direcao-troca"
                   checked={indice === direcao}
                   disabled={ocupada}

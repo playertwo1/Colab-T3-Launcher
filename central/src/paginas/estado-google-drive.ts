@@ -184,7 +184,7 @@ export function sondaApresentada(sonda: SondaAtivaDrive | null, resultado: Resul
 /** Lista de origem da pasta Meu Drive: escolhida pela pessoa, achada sozinha, ou ausente. */
 export function origemRaiz(situacao: SituacaoDrive): string {
   if (situacao.raiz.raizEfetiva === null) {
-    return 'Nenhuma pasta efetiva';
+    return 'Nenhuma pasta encontrada';
   }
   return situacao.raiz.escolhaUsuarioPrevaleceu
     ? 'Escolhida manualmente (salva nos ajustes)'
@@ -201,7 +201,36 @@ export function detalheRaizDrive(situacao: SituacaoDrive): string {
   if (detalhe === '') {
     return origem;
   }
-  return detalhe.startsWith(origem) ? detalhe : `${origem}. ${detalhe}`;
+  if (detalhe.startsWith(origem)) {
+    return detalhe;
+  }
+  const minusculo = detalhe.toLowerCase();
+  if (situacao.raiz.raizEfetiva === null) {
+    // "Nenhuma pasta encontrada. Nenhuma pasta Meu Drive acessível encontrada." diria a mesma coisa duas vezes.
+    return minusculo.includes('nenhuma pasta') ? detalhe : `${origem}. ${detalhe}`;
+  }
+  const palavraDaOrigem = situacao.raiz.escolhaUsuarioPrevaleceu ? 'manualmente' : 'automaticamente';
+  if (minusculo.includes(palavraDaOrigem)) {
+    // Detalhe curto só repete a origem ("Pasta encontrada automaticamente."); o longo traz algo a mais.
+    return detalhe.split(/\s+/).length <= 6 ? origem : detalhe;
+  }
+  return `${origem}. ${detalhe}`;
+}
+
+export const ROTULO_ULTIMO_SYNC = 'Último sincronismo';
+export const TEXTO_SEM_REGISTRO_SYNC = 'Ainda não há registro de sincronismo.';
+
+/** O Rust cita o nome do arquivo (`ultimo-sync.json`); na tela vira "registro de sincronismo". */
+export function textoUltimoSync(detalhe: string | null | undefined): string {
+  if (detalhe === null || detalhe === undefined || detalhe.trim() === '') {
+    return TEXTO_SEM_REGISTRO_SYNC;
+  }
+  const semArquivo = detalhe
+    .replace(/Sem registro ultimo-sync\.json ainda\./g, TEXTO_SEM_REGISTRO_SYNC)
+    .replace(/Registro ultimo-sync\.json/g, 'Registro de sincronismo')
+    .replace(/Arquivo ultimo-sync\.json/g, 'Registro de sincronismo')
+    .replace(/ultimo-sync\.json/g, 'registro de sincronismo');
+  return semArquivo;
 }
 
 export function textoDetalheCandidata(candidata: CandidataDrive): string {

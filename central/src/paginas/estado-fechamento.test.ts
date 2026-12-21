@@ -7,6 +7,7 @@ import {
   ESTADO_INICIAL_FECHAMENTO,
   instrucaoAposResultado,
   reduzirFechamento,
+  TEXTO_MANTER_CONSOME,
   TITULO_ENCERRAMENTO_NAO_CONFIRMADO,
   type EstadoFechamento,
 } from './estado-fechamento';
@@ -104,5 +105,12 @@ describe('evento de fechamento', () => {
     expect(invokeFalso).toHaveBeenLastCalledWith('janela_decidir_fechamento', { decisao: 'manterLigada' });
     await decidirFechamento('encerrarEVerificar');
     expect(invokeFalso).toHaveBeenLastCalledWith('janela_decidir_fechamento', { decisao: 'encerrarEVerificar' });
+  });
+});
+
+describe('aviso de consumo ao manter a sessão ligada', () => {
+  it('diz que a VM continua consumindo unidades até ser encerrada', () => {
+    expect(TEXTO_MANTER_CONSOME).toContain('continua consumindo unidades de computação (UC)');
+    expect(TEXTO_MANTER_CONSOME).toContain('até ser encerrada');
   });
 });

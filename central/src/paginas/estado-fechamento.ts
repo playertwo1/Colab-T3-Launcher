@@ -6,6 +6,9 @@ import type { DecisaoFechamento, PedidoFechamento, ResultadoFechamento } from '.
 import { PAGINAS, type SlugPagina } from './catalogo';
 
 export const TITULO_DIALOGO_FECHAMENTO = 'Sessão em andamento';
+/** Aviso fixo do diálogo: "Manter sessão ligada" deixa a VM gastando unidades até alguém encerrá-la. */
+export const TEXTO_MANTER_CONSOME =
+  'Manter a sessão ligada não para a VM: ela continua consumindo unidades de computação (UC) até ser encerrada.';
 export const TITULO_ENCERRAMENTO_NAO_CONFIRMADO = 'Encerramento não confirmado';
 /** Texto de reserva quando o pedido chega fora do contrato: cobre os dois motivos do WPF. */
 export const MENSAGEM_PEDIDO_GENERICO =

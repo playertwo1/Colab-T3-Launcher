@@ -296,9 +296,14 @@ export function textoDialogoParar(): { titulo: string; mensagem: string } {
   return { titulo: 'Parar VM no Colab', mensagem: TEXTO_MENSAGEM_PARAR };
 }
 
-/** Linha de apoio do perfil: GPU, VRAM mínima e contexto, com os números vindos do comando. */
+/**
+ * Única linha de apoio do perfil: GPU, VRAM mínima, contexto e modelo, com os números vindos do
+ * comando (o `resumo` do comando repetia GPU e contexto em outro formato).
+ */
 export function detalhePerfil(perfil: PerfilVm): string {
-  return `GPU ${perfil.gpu} • VRAM mínima ${formatarInteiroPtBr(perfil.vramMinimaMib)} MiB • contexto ${formatarInteiroPtBr(perfil.contexto)} tokens`;
+  const modelo = perfil.modelo.trim();
+  const base = `GPU ${perfil.gpu} • VRAM mínima ${formatarInteiroPtBr(perfil.vramMinimaMib)} MiB • Contexto ${formatarInteiroPtBr(perfil.contexto)} tokens`;
+  return modelo === '' ? base : `${base} • Modelo ${modelo}`;
 }
 
 // --- Leitura anterior durante a operação ----------------------------------------------------------

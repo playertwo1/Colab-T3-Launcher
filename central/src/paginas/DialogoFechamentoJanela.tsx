@@ -11,6 +11,7 @@ import {
   ESTADO_INICIAL_FECHAMENTO,
   MENSAGEM_PEDIDO_GENERICO,
   reduzirFechamento,
+  TEXTO_MANTER_CONSOME,
   TITULO_DIALOGO_FECHAMENTO,
   instrucaoAposResultado,
 } from './estado-fechamento';
@@ -106,6 +107,7 @@ export function DialogoFechamentoJanela() {
       descricao={
         <div className="space-y-3">
           <p>{pedido?.mensagem ?? ''}</p>
+          <p className="font-medium text-texto">{TEXTO_MANTER_CONSOME}</p>
           {erro && (
             <ErroAcao
               titulo="Não foi possível aplicar a escolha."

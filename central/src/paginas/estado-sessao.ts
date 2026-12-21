@@ -183,6 +183,24 @@ export function resumoTroca(troca: Troca | null, resumoSessao: string): string {
   return troca === null ? resumoSessao : troca.resumo;
 }
 
+export const TEXTO_TROCA_SOLICITADA = 'Troca solicitada. Aguardando o primeiro andamento.';
+
+/**
+ * Resumo mostrado na página. Enquanto a troca está sendo iniciada e ainda não há troca lida, o texto
+ * guardado ("Nenhuma troca em andamento.") já é velho e contradiria a faixa "Iniciando troca…".
+ */
+export function resumoTrocaVisivel(estado: EstadoPaginaSessao): string {
+  if (estado.operacao?.tipo === 'iniciarTroca' && estado.troca === null) {
+    return TEXTO_TROCA_SOLICITADA;
+  }
+  return resumoTroca(estado.troca, estado.sessao?.resumoTroca ?? '');
+}
+
+/** A pasta do Google Drive não foi configurada: as VMs e a troca dependem dela. */
+export function precisaConfigurarDrive(sessao: SessaoEstado | null): boolean {
+  return sessao !== null && !sessao.raizConfigurada;
+}
+
 /** O que a página deve chamar. Confirmação pendente vira `dialogo`, nunca um comando de troca. */
 export type InstrucaoSessao =
   | { tipo: 'dialogo'; dialogo: DialogoSessao }

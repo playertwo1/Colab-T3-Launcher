@@ -12,7 +12,7 @@ interface PropsBotao extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const ESTILOS: Record<Variante, string> = {
-  primario: 'bg-destaque text-fundo hover:brightness-110',
+  primario: 'border border-transparent bg-destaque text-fundo hover:brightness-110',
   fantasma: 'border border-borda bg-transparent text-texto hover:bg-superficie-elevada',
 };
 

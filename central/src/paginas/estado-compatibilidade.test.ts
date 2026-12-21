@@ -5,6 +5,7 @@ import type { PerfilVm, SituacaoControleVm, StatusVm } from '../lib/contratos-co
 import {
   blocoEspera,
   comandoAposConfirmar,
+  detalhePerfil,
   ESTADO_INICIAL_COMPATIBILIDADE,
   instrucaoIniciar,
   instrucaoParar,
@@ -369,5 +370,25 @@ describe('resumo da abertura depois da operação', () => {
     expect(resumoApresentado(terminou)).toBeNull();
     // Launcher e demais dados da situação continuam valendo.
     expect(podeIniciar(terminou)).toBe(true);
+  });
+});
+
+describe('detalhe do perfil', () => {
+  const perfil: PerfilVm = {
+    indice: 7,
+    nome: 'Muse Glimmer 1.5 30B Q4 / L4',
+    gpu: 'L4',
+    modelo: 'muse-glimmer-1.5:30b-q4_K',
+    vramMinimaMib: 21500,
+    contexto: 262144,
+    resumo: 'GPU: L4 • Modelo: muse-glimmer-1.5:30b-q4_K • Contexto: 262144 tokens',
+  };
+
+  it('junta GPU, VRAM, contexto e modelo em uma só linha, com separador de milhar pt-BR', () => {
+    expect(detalhePerfil(perfil)).toBe('GPU L4 • VRAM mínima 21.500 MiB • Contexto 262.144 tokens • Modelo muse-glimmer-1.5:30b-q4_K');
+  });
+
+  it('sem modelo informado, a linha termina no contexto', () => {
+    expect(detalhePerfil({ ...perfil, modelo: ' ' })).toBe('GPU L4 • VRAM mínima 21.500 MiB • Contexto 262.144 tokens');
   });
 });

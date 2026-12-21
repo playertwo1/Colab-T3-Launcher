@@ -6,7 +6,9 @@ import { Botao } from '../components/ui/button';
 import { consultarDiagnostico, exportarDiagnostico } from '../lib/diagnostico';
 import type { ConsultaDiagnostico, VerificacaoDiagnostico } from '../lib/contratos';
 import {
+  ordenarPorGravidade,
   podeExportarDiagnostico,
+  resumoVerificacao,
   ROTULO_VERIFICAR_DE_NOVO,
   rotuloExportarDiagnostico,
   TEXTO_DEPOIS_DE_CORRIGIR,
@@ -61,15 +63,15 @@ function ItemDiagnostico({ item }: { item: VerificacaoDiagnostico }) {
   );
 }
 
-function resumoDe(consulta: ConsultaDiagnostico): string {
-  const total = consulta.itens.length;
-  const concluidos = consulta.itens.filter((item) => item.estado === 'ok').length;
-  const obrigatoriosComProblema = consulta.itens.filter((item) => !item.opcional && item.estado !== 'ok').length;
-  const alerta =
-    obrigatoriosComProblema === 0
-      ? 'Nenhum item obrigatório com problema.'
-      : `${obrigatoriosComProblema} ${obrigatoriosComProblema === 1 ? 'item obrigatório com problema' : 'itens obrigatórios com problema'}.`;
-  return `Verificação concluída: ${concluidos} de ${total} itens concluídos. ${alerta}`;
+/** Resumo com destaque para o que exige ação; a leitura de tela anuncia as duas frases. */
+function ResumoVerificacao({ itens }: { itens: VerificacaoDiagnostico[] }) {
+  const resumo = resumoVerificacao(itens);
+  return (
+    <div role="status" className="space-y-1">
+      <EstadoIndicador estado={resumo.nivel} rotulo={resumo.alerta} className="text-base font-semibold" />
+      <p className="text-sm text-texto-suave">{resumo.apoio}</p>
+    </div>
+  );
 }
 
 /** Diagnóstico de dependências locais: consulta real ao sistema por meio do Rust. Somente leitura. */
@@ -156,7 +158,7 @@ export function PaginaDiagnostico() {
 
       {situacao.tipo === 'carregando' && (
         <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm">
-          <LoaderCircle aria-hidden="true" className="size-5 animate-spin text-andamento" />
+          <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin text-andamento" />
           <span>Verificando dependências locais…</span>
         </div>
       )}
@@ -175,16 +177,14 @@ export function PaginaDiagnostico() {
       {situacao.tipo === 'pronto' && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p role="status" className="text-sm text-texto-suave">
-              {resumoDe(situacao.consulta)}
-            </p>
+            <ResumoVerificacao itens={situacao.consulta.itens} />
             <Botao variante="fantasma" onClick={() => void consultar()}>
               <RefreshCw aria-hidden="true" className="size-4" />
               {ROTULO_VERIFICAR_DE_NOVO}
             </Botao>
           </div>
           <ul className="space-y-3" aria-label="Itens verificados">
-            {situacao.consulta.itens.map((item) => (
+            {ordenarPorGravidade(situacao.consulta.itens).map((item) => (
               <ItemDiagnostico key={item.id} item={item} />
             ))}
           </ul>

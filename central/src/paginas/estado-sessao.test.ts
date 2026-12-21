@@ -11,8 +11,11 @@ import {
   pedeConfirmacaoNavegador,
   podeAbrirCartao,
   podeIniciarTroca,
+  precisaConfigurarDrive,
   reduzirSessao,
+  resumoTrocaVisivel,
   TEXTO_NOTEBOOK_INDISPONIVEL,
+  TEXTO_TROCA_SOLICITADA,
   type EstadoPaginaSessao,
 } from './estado-sessao';
 
@@ -240,5 +243,30 @@ describe('comandos da Sessão com invoke simulado', () => {
 
     await retomarTroca(true);
     expect(invokeFalso).toHaveBeenLastCalledWith('troca_retomar', { confirmacaoNavegador: true });
+  });
+});
+
+describe('resumo da troca durante o início', () => {
+  it('sem troca lida, iniciar a troca troca o texto velho pelo de troca solicitada', () => {
+    const iniciando = comSessao(sessaoBase, { operacao: { tipo: 'iniciarTroca' } });
+    expect(resumoTrocaVisivel(iniciando)).toBe(TEXTO_TROCA_SOLICITADA);
+  });
+
+  it('fora do início da troca, vale o resumo guardado', () => {
+    expect(resumoTrocaVisivel(comSessao(sessaoBase))).toBe('Nenhuma troca em andamento.');
+    expect(resumoTrocaVisivel(comSessao(sessaoBase, { operacao: { tipo: 'atualizar' } }))).toBe('Nenhuma troca em andamento.');
+  });
+
+  it('com troca lida, vale o resumo dela mesmo durante a operação', () => {
+    const comTroca = comSessao(sessaoBase, { operacao: { tipo: 'iniciarTroca' }, troca: trocaInterrompidaNaAusencia });
+    expect(resumoTrocaVisivel(comTroca)).toBe(comTroca.troca?.resumo);
+  });
+});
+
+describe('pasta do Drive não configurada', () => {
+  it('só pede a configuração quando o estado foi lido e a raiz não está configurada', () => {
+    expect(precisaConfigurarDrive(null)).toBe(false);
+    expect(precisaConfigurarDrive(sessaoBase)).toBe(false);
+    expect(precisaConfigurarDrive({ ...sessaoBase, raizConfigurada: false })).toBe(true);
   });
 });

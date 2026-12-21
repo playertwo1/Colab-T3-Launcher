@@ -27,6 +27,9 @@ import {
   podeVerificarSonda,
   procurarSituacaoDrive,
   reduzirDrive,
+  ROTULO_ULTIMO_SYNC,
+  TEXTO_SEM_REGISTRO_SYNC,
+  textoUltimoSync,
   sondaApresentada,
   TEXTO_ORIENTACAO_STREAMING,
   TEXTO_PASTAS_SO_EXISTENTES,
@@ -128,18 +131,20 @@ export function PaginaGoogleDrive() {
           detalhe: detalheRaizDrive(situacao),
         },
         {
-          rotulo: 'Último salvamento',
-          valor: situacao.ultimoSync?.detalhe ?? 'Sem registro ultimo-sync.json ainda.',
+          rotulo: ROTULO_ULTIMO_SYNC,
+          valor: situacao.ultimoSync ? textoUltimoSync(situacao.ultimoSync.detalhe) : TEXTO_SEM_REGISTRO_SYNC,
           estado: situacao.ultimoSync ? NIVEL_PARA_ESTADO[situacao.ultimoSync.nivel] : 'desconhecido',
         },
       ]
     : [
         { rotulo: 'Cliente Google Drive', valor: 'Ainda não verificado.', estado: 'desconhecido' },
         { rotulo: 'Pasta Meu Drive', valor: 'Ainda não verificada.', estado: 'desconhecido' },
-        { rotulo: 'Último salvamento', valor: 'Ainda não verificado.', estado: 'desconhecido' },
+        { rotulo: ROTULO_ULTIMO_SYNC, valor: 'Ainda não verificado.', estado: 'desconhecido' },
       ];
 
   const procurando = operacao === 'procurar';
+  // Em erro sem pasta, "Escolher pasta manualmente" já aparece junto da causa: não repete na barra.
+  const escolhaNoErro = oferecerEscolherPasta(estado);
 
   return (
     <section aria-labelledby="titulo-google-drive" aria-busy={ocupado || undefined} className="space-y-5">
@@ -165,7 +170,7 @@ export function PaginaGoogleDrive() {
           ocupado={ocupado}
           onTentar={() => void executar(erro.acao)}
           acaoExtra={
-            oferecerEscolherPasta(estado) && (
+            escolhaNoErro && (
               <Botao variante="fantasma" disabled={ocupado} onClick={() => void executar({ tipo: 'escolher' })}>
                 <FolderSearch aria-hidden="true" className="size-4" />
                 Escolher pasta manualmente
@@ -186,15 +191,17 @@ export function PaginaGoogleDrive() {
           {procurando ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <RefreshCw aria-hidden="true" className="size-4" />}
           {procurando ? 'Procurando…' : 'Procurar de novo'}
         </Botao>
-        <Botao
-          variante="fantasma"
-          onClick={() => void executar({ tipo: 'escolher' })}
-          disabled={ocupado}
-          aria-busy={operacao === 'escolher' || undefined}
-        >
-          <FolderSearch aria-hidden="true" className="size-4" />
-          {operacao === 'escolher' ? 'Escolhendo…' : 'Escolher pasta manualmente'}
-        </Botao>
+        {!escolhaNoErro && (
+          <Botao
+            variante="fantasma"
+            onClick={() => void executar({ tipo: 'escolher' })}
+            disabled={ocupado}
+            aria-busy={operacao === 'escolher' || undefined}
+          >
+            <FolderSearch aria-hidden="true" className="size-4" />
+            {operacao === 'escolher' ? 'Escolhendo…' : 'Escolher pasta manualmente'}
+          </Botao>
+        )}
         <Botao
           variante="fantasma"
           onClick={() => void executar({ tipo: 'link', destino: 'meuDriveWeb' })}
@@ -213,7 +220,7 @@ export function PaginaGoogleDrive() {
         <ListaEstado linhas={linhas} />
         {situacao && (
           <p className="text-xs text-texto-suave">
-            Raiz salva nos ajustes: {situacao.raizSalva ?? 'nenhuma'}.
+            Pasta salva nos ajustes: {situacao.raizSalva ?? 'nenhuma'}.
           </p>
         )}
       </section>

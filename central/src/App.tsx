@@ -1,4 +1,4 @@
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { BarraLateral } from './components/BarraLateral';
 import { useNavegacao } from './estado/navegacao';
@@ -53,6 +53,7 @@ function ConteudoPagina({ slug }: { slug: SlugPagina }) {
 export function App() {
   const slug = useNavegacao((estado) => estado.paginaAtual);
   const conteudoRef = useRef<HTMLElement>(null);
+  const movimentoReduzido = useReducedMotion();
 
   // Ao trocar de página, a rolagem volta ao topo para o título da página nova aparecer. O foco não
   // é movido: quem trocou de página (a barra lateral) continua com o foco onde estava.
@@ -68,7 +69,9 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <a
         href="#conteudo"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-destaque focus:px-3 focus:py-2 focus:text-fundo"
+        // Fica sempre com o mesmo tamanho e posição absoluta: ao receber foco só desliza para dentro da
+        // janela, sem mudar padding nem empurrar a barra lateral ou o conteúdo.
+        className="absolute top-3 left-3 z-50 -translate-y-20 rounded-md bg-destaque px-3 py-2 text-sm font-medium text-fundo focus:translate-y-0"
       >
         Ir para o conteúdo
       </a>
@@ -83,10 +86,11 @@ export function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={slug}
-              initial={{ opacity: 0, y: 6 }}
+              initial={movimentoReduzido ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
+              exit={movimentoReduzido ? { opacity: 1 } : { opacity: 0 }}
+              // Movimento reduzido: a página só troca, sem fade nem deslocamento.
+              transition={{ duration: movimentoReduzido ? 0 : 0.18 }}
             >
               <ConteudoPagina slug={slug} />
             </motion.div>

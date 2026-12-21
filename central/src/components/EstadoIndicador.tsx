@@ -20,14 +20,15 @@ interface PropsEstadoIndicador {
   estado: EstadoItem;
   /** Texto alternativo quando o padrão não descreve a situação (ex.: "Indisponível nesta consulta"). */
   rotulo?: string;
+  className?: string;
 }
 
 /** Estado com cor, ícone e texto. A informação nunca depende só da cor. */
-export function EstadoIndicador({ estado, rotulo }: PropsEstadoIndicador) {
+export function EstadoIndicador({ estado, rotulo, className }: PropsEstadoIndicador) {
   const { rotulo: rotuloPadrao, icone: Icone, cor } = APRESENTACAO[estado];
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', cor)}>
-      <Icone aria-hidden="true" className={cn('size-4 shrink-0', estado === 'andamento' && 'animate-spin')} />
+    <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', cor, className)}>
+      <Icone aria-hidden="true" className={cn('size-4 shrink-0', estado === 'andamento' && 'motion-safe:animate-spin')} />
       <span>{rotulo ?? rotuloPadrao}</span>
     </span>
   );

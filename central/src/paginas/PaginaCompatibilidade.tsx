@@ -224,6 +224,11 @@ export function PaginaCompatibilidade() {
   const statusAnterior = statusEhAnterior(estado);
   const situacaoDosPerfis = situacaoPerfis(estado);
   const motivoDesligados = motivoControlesDesligados(estado);
+  // Sem o launcher a página não resolve nada sozinha: o Diagnóstico diz onde ele deveria estar.
+  const acaoLauncher =
+    estado.situacao?.launcherDisponivel === false
+      ? { rotulo: 'Ver no Diagnóstico', aoAcionar: () => irPara('diagnostico') }
+      : undefined;
 
   return (
     <section aria-labelledby="titulo-compatibilidade" aria-busy={ocupada || undefined} className="space-y-5">
@@ -260,13 +265,6 @@ export function PaginaCompatibilidade() {
         </div>
       )}
 
-      {operacaoRotulo && (
-        <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm">
-          <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin text-andamento" />
-          <span>{operacaoRotulo}</span>
-        </div>
-      )}
-
       {estado.erro && (
         <ErroAcao
           titulo="Não foi possível concluir a ação na VM."
@@ -276,9 +274,15 @@ export function PaginaCompatibilidade() {
         />
       )}
 
-      {estado.aviso && <Aviso nivel={nivelDaFaixa(estado.aviso.nivel)}>{estado.aviso.texto}</Aviso>}
+      {estado.aviso && (
+        <Aviso nivel={nivelDaFaixa(estado.aviso.nivel)} acao={acaoLauncher}>
+          {estado.aviso.texto}
+        </Aviso>
+      )}
       {estado.situacao?.launcherDisponivel === false && !estado.aviso && (
-        <Aviso nivel="erro">O lançador do Colab não foi encontrado. Os controles desta página estão desligados.</Aviso>
+        <Aviso nivel="erro" acao={acaoLauncher}>
+          O lançador do Colab não foi encontrado. Os controles desta página estão desligados.
+        </Aviso>
       )}
 
       <section aria-labelledby="titulo-fase" className="space-y-2 rounded-lg border border-borda bg-superficie p-4">
@@ -347,23 +351,24 @@ export function PaginaCompatibilidade() {
             {estado.perfis.map((item) => (
               <label
                 key={item.indice}
-                className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${
-                  item.indice === estado.perfilIndice ? 'border-destaque' : 'border-borda'
-                } bg-superficie`}
+                className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${
+                  item.indice === estado.perfilIndice
+                    ? 'opcao-escolhida border-destaque bg-superficie-elevada'
+                    : 'border-borda bg-superficie'
+                } ${ocupada ? 'cursor-not-allowed' : 'cursor-pointer'}`}
               >
                 <input
                   type="radio"
                   name="perfil-vm"
-                  className="mt-1"
+                  className="radio-central mt-0.5"
                   checked={item.indice === estado.perfilIndice}
                   onChange={() => despachar({ tipo: 'selecionar', indice: item.indice })}
                 />
-                <span className="space-y-1">
+                <span className="min-w-0 space-y-1">
                   <span className="block font-medium">
                     {item.indice}. {item.nome}
                   </span>
-                  <span className="block text-texto-suave">{detalhePerfil(item)}</span>
-                  <span className="block text-texto-suave">{item.resumo}</span>
+                  <span className="block break-words text-texto-suave">{detalhePerfil(item)}</span>
                 </span>
               </label>
             ))}
@@ -371,56 +376,78 @@ export function PaginaCompatibilidade() {
         )}
       </fieldset>
 
+      {/*
+        Decisão (saldo + iniciar, parar, atualizar): fica presa ao rodapé da área de conteúdo, para
+        aparecer sem rolar mesmo com os sete perfis acima. `-mx-6` e `-bottom-6` compensam o padding do <main>: a barra encosta no rodapé, sem fresta por onde o conteúdo apareça.
+      */}
       <section
         aria-labelledby="titulo-decisao"
-        className="space-y-2 rounded-lg border border-borda bg-superficie p-4"
+        className="barra-fixa barra-decisao sticky -bottom-6 z-10 -mx-6 space-y-3 border-t border-borda bg-fundo px-6 py-3"
       >
-        <h2 id="titulo-decisao" className="text-base font-semibold">
-          Saldo antes de decidir
-        </h2>
-        {consumo.tipo === 'lendo' ? (
-          <p className="text-sm text-texto-suave">Lendo a última leitura de consumo…</p>
-        ) : (
-          <>
-            <dl className="grid gap-2 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-texto-suave">Saldo disponível</dt>
-                <dd className="font-medium">{resumoConsumo.saldo}</dd>
-              </div>
-              <div>
-                <dt className="text-texto-suave">Taxa de consumo atual</dt>
-                <dd className="font-medium">{resumoConsumo.taxa}</dd>
-              </div>
-              <div>
-                <dt className="text-texto-suave">Leitura</dt>
-                <dd className="font-medium">{consumo.tipo === 'falhou' ? 'Não foi possível ler' : resumoConsumo.idade}</dd>
-              </div>
-            </dl>
-            {resumoConsumo.aviso && <p className="text-xs text-atencao">{resumoConsumo.aviso}</p>}
-            <p className="text-xs text-texto-suave">
-              O Colab só informa a taxa da VM ligada; por isso não há taxa por perfil. Esta leitura não consulta o Colab agora.
-            </p>
-          </>
-        )}
-        <Botao variante="fantasma" onClick={() => irPara('consumo')}>
-          <Gauge aria-hidden="true" className="size-4" />
-          Atualizar no Consumo
-        </Botao>
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 id="titulo-decisao" className="text-base font-semibold">
+              Saldo antes de decidir
+            </h2>
+            {consumo.tipo === 'lendo' ? (
+              <p className="text-sm text-texto-suave">Lendo a última leitura de consumo…</p>
+            ) : (
+              <>
+                <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                  <div>
+                    <dt className="inline text-texto-suave">Saldo disponível: </dt>
+                    <dd className="inline font-medium">{resumoConsumo.saldo}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-texto-suave">Taxa de consumo atual: </dt>
+                    <dd className="inline font-medium">{resumoConsumo.taxa}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-texto-suave">Leitura: </dt>
+                    <dd className="inline font-medium">
+                      {consumo.tipo === 'falhou' ? 'Não foi possível ler' : resumoConsumo.idade}
+                    </dd>
+                  </div>
+                </dl>
+                {resumoConsumo.aviso && <p className="text-xs text-atencao">{resumoConsumo.aviso}</p>}
+                <p className="text-xs text-texto-suave">
+                  O Colab só informa a taxa da VM ligada; por isso não há taxa por perfil. Esta leitura não consulta o Colab agora.
+                </p>
+              </>
+            )}
+          </div>
+          <Botao variante="fantasma" onClick={() => irPara('consumo')}>
+            <Gauge aria-hidden="true" className="size-4" />
+            Atualizar no Consumo
+          </Botao>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Botao onClick={() => executar({ tipo: 'iniciar' })} disabled={!podeIniciar(estado)}>
+            <Play aria-hidden="true" className="size-4" />
+            Iniciar VM no Colab
+          </Botao>
+          <Botao variante="fantasma" onClick={() => executar({ tipo: 'parar' })} disabled={!podeParar(estado)}>
+            <Square aria-hidden="true" className="size-4" />
+            Parar VM
+          </Botao>
+          <Botao variante="fantasma" onClick={() => executar({ tipo: 'status' })} disabled={!podeAtualizarStatus(estado)}>
+            <RefreshCw aria-hidden="true" className="size-4" />
+            Atualizar estado
+          </Botao>
+          {/* Andamento da operação na própria barra: aparece sem empurrar o conteúdo da página. */}
+          <p role="status" aria-live="polite" className="flex min-h-5 items-center gap-2 text-sm">
+            {operacaoRotulo && (
+              <>
+                <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin text-andamento" />
+                <span>{operacaoRotulo}</span>
+              </>
+            )}
+          </p>
+        </div>
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Botao onClick={() => executar({ tipo: 'iniciar' })} disabled={!podeIniciar(estado)}>
-          <Play aria-hidden="true" className="size-4" />
-          Iniciar VM no Colab
-        </Botao>
-        <Botao variante="fantasma" onClick={() => executar({ tipo: 'parar' })} disabled={!podeParar(estado)}>
-          <Square aria-hidden="true" className="size-4" />
-          Parar VM
-        </Botao>
-        <Botao variante="fantasma" onClick={() => executar({ tipo: 'status' })} disabled={!podeAtualizarStatus(estado)}>
-          <RefreshCw aria-hidden="true" className="size-4" />
-          Atualizar estado
-        </Botao>
         <Botao variante="fantasma" onClick={() => executar({ tipo: 'configurarOpencode' })} disabled={!podeUsarOpenCode(estado)}>
           <Settings aria-hidden="true" className="size-4" />
           Configurar OpenCode

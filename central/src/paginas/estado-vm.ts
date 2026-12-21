@@ -153,12 +153,42 @@ export function linhasOpenCode(resposta: RespostaVm | null): LinhaVm[] {
   return linhas;
 }
 
+/** Rótulos pt-BR das chaves de totais que a VM grava. Chave nova cai em `rotuloDaChave`. */
+const ROTULOS_TOTAIS: Record<string, string> = {
+  convertidos: 'Convertidos',
+  convertidos_hoje: 'Convertidos hoje',
+  falhas: 'Falhas',
+  sem_legenda_pt_br: 'Sem legenda pt-BR',
+  semlegendaptbr: 'Sem legenda pt-BR',
+  conflitos: 'Conflitos',
+  em_fila: 'Em fila',
+  saida_danificada: 'Saída danificada',
+  saidadanificada: 'Saída danificada',
+};
+
+/**
+ * Rótulo legível de uma chave de totais: usa o mapa e, se a chave for nova, separa camelCase e
+ * snake_case em palavras ("semLegendaPtBr" → "Sem legenda pt br"), nunca mostra a chave crua.
+ */
+export function rotuloDaChave(chave: string): string {
+  const conhecido = ROTULOS_TOTAIS[chave] ?? ROTULOS_TOTAIS[chave.toLowerCase()] ?? ROTULOS_TOTAIS[chave.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()];
+  if (conhecido) {
+    return conhecido;
+  }
+  const palavras = chave
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return palavras === '' ? chave : palavras.charAt(0).toUpperCase() + palavras.slice(1);
+}
+
 function textoTotais(totais: Record<string, number> | null | undefined): string | null {
   if (!totais || Object.keys(totais).length === 0) {
     return null;
   }
   return Object.entries(totais)
-    .map(([chave, valor]) => `${chave.replace(/_/g, ' ')}: ${formatarInteiroPtBr(valor)}`)
+    .map(([chave, valor]) => `${rotuloDaChave(chave)}: ${formatarInteiroPtBr(valor)}`)
     .join(' • ');
 }
 

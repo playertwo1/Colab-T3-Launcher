@@ -53,3 +53,104 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Opção de escolha única (radio). A marca do selecionado continua visível e com contraste mesmo
+ * desabilitada (durante uma operação), porque o radio nativo apaga a marca e perde a informação.
+ */
+.radio-central {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border: 2px solid var(--color-texto-suave);
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.radio-central::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-destaque);
+  transform: scale(0);
+}
+
+.radio-central:checked {
+  border-color: var(--color-destaque);
+}
+
+.radio-central:checked::before {
+  transform: scale(1);
+}
+
+.radio-central:disabled {
+  cursor: not-allowed;
+}
+
+/* Desabilitado sem marca: contorno mais discreto. Desabilitado com marca: mantém a cor cheia. */
+.radio-central:disabled:not(:checked) {
+  border-color: var(--color-borda);
+}
+
+/*
+ * Janela muito baixa (ou zoom alto): a barra de decisão da Compatibilidade passaria de um terço da
+ * altura. Aí ela volta ao fluxo normal da página e rola junto com o conteúdo.
+ */
+@media (max-height: 520px) {
+  .barra-decisao {
+    position: static;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}
+
+/* Alto contraste do Windows: cores do sistema e sem depender de fundo ou matiz. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .radio-central {
+    border-color: ButtonText;
+  }
+
+  .radio-central::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .radio-central:checked {
+    border-color: Highlight;
+  }
+
+  .radio-central:disabled {
+    border-color: GrayText;
+  }
+
+  .radio-central:disabled:checked::before {
+    background: GrayText;
+  }
+
+  /* Página ativa e perfil escolhido perdem o fundo: marcam-se com contorno e cor de seleção. */
+  [aria-current='page'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .opcao-escolhida {
+    outline: 2px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  /* Faixa fixa: a borda superior separa a área de decisão do conteúdo que rola por baixo. */
+  .barra-fixa {
+    border-top: 2px solid CanvasText;
+  }
+}

@@ -121,6 +121,30 @@ describe('resumos da Visão geral', () => {
     expect(resumoDiagnostico(tudoOk)).toEqual({ texto: '1 de 1 itens disponíveis', estado: 'ok' });
   });
 
+  it('diagnóstico com opcional em atenção ou indisponível não mostra "Concluído"', () => {
+    const opcionalComProblema: ConsultaDiagnostico = {
+      versaoContrato: 1,
+      itens: [
+        { id: 'a', titulo: 'a', estado: 'ok', detalhe: '', medido: true, opcional: false, comoResolver: null },
+        { id: 'b', titulo: 'b', estado: 'atencao', detalhe: '', medido: true, opcional: true, comoResolver: null },
+        { id: 'c', titulo: 'c', estado: 'desconhecido', detalhe: '', medido: false, opcional: true, comoResolver: null },
+      ],
+    };
+    expect(resumoDiagnostico(opcionalComProblema)).toEqual({
+      texto: '1 de 3 itens disponíveis; 2 itens opcionais em atenção ou indisponíveis',
+      estado: 'atencao',
+    });
+    const umSo: ConsultaDiagnostico = { versaoContrato: 1, itens: opcionalComProblema.itens.slice(0, 2) };
+    expect(resumoDiagnostico(umSo).texto).toBe('1 de 2 itens disponíveis; 1 item opcional em atenção ou indisponível');
+  });
+
+  it('o cartão de Drive sem registro de sincronismo não cita o nome do arquivo', () => {
+    const semRegistro = { ...drive, ultimoSync: null };
+    expect(resumoDrive(semRegistro).texto).not.toContain('.json');
+    const ausente = { ...drive, cliente: { ...drive.cliente, nivel: 'desconhecido' as const }, raiz: { ...drive.raiz, nivel: 'desconhecido' as const }, ultimoSync: { estado: 'ausente' as const, nivel: 'erro' as const, detalhe: 'Arquivo ultimo-sync.json ainda não existe.' } };
+    expect(resumoDrive(ausente).texto).not.toContain('.json');
+  });
+
   it('sessão com troca pendente tem prioridade e fica em atenção', () => {
     const sessao = { ...sessaoComCartoes('ok', 'ok'), resumoTroca: 'Troca interrompida (OpenCode → Mídia AV1)' };
     sessao.troca = {

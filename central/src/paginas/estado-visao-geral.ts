@@ -10,7 +10,7 @@ import type { SessaoEstado } from '../lib/contratos-sessao';
 import type { RespostaVm } from '../lib/contratos-vm';
 import { formatarNumeroPtBr } from '../lib/formatacao';
 import type { SlugPagina } from './catalogo';
-import { detalheRaizDrive, sondaApresentada } from './estado-google-drive';
+import { detalheRaizDrive, sondaApresentada, TEXTO_SEM_REGISTRO_SYNC, textoUltimoSync } from './estado-google-drive';
 import { situacaoApresentada, TEXTO_AINDA_NAO_VERIFICADO, TEXTO_DESCONHECIDO } from './estado-vm';
 
 export const TEXTO_LENDO = 'Lendo…';
@@ -120,10 +120,16 @@ export function resumoDiagnostico(consulta: ConsultaDiagnostico): ResumoBruto {
   const total = consulta.itens.length;
   const obrigatoriosComProblema = consulta.itens.filter((item) => item.estado !== 'ok' && !item.opcional).length;
   const ok = consulta.itens.filter((item) => item.estado === 'ok').length;
+  const opcionaisComProblema = consulta.itens.filter((item) => item.opcional && item.estado !== 'ok').length;
   if (total === 0) {
     return { texto: 'Nenhum item verificado', estado: 'atencao' };
   }
   if (obrigatoriosComProblema === 0) {
+    if (opcionaisComProblema > 0) {
+      // Nada obrigatório falta, mas "Concluído" esconderia um item opcional em atenção ou indisponível.
+      const palavraOpcional = opcionaisComProblema === 1 ? 'item opcional em atenção ou indisponível' : 'itens opcionais em atenção ou indisponíveis';
+      return { texto: `${ok} de ${total} itens disponíveis; ${opcionaisComProblema} ${palavraOpcional}`, estado: 'atencao' };
+    }
     return { texto: `${ok} de ${total} itens disponíveis`, estado: 'ok' };
   }
   const palavra = obrigatoriosComProblema === 1 ? 'pendência obrigatória' : 'pendências obrigatórias';
@@ -172,8 +178,8 @@ export function resumoDrive(situacao: SituacaoDrive): ResumoBruto {
     { texto: situacao.cliente.detalhe, estado: NIVEL_PARA_ESTADO[situacao.cliente.nivel] },
     { texto: detalheRaizDrive(situacao), estado: NIVEL_PARA_ESTADO[situacao.raiz.nivel] },
     situacao.ultimoSync
-      ? { texto: situacao.ultimoSync.detalhe, estado: NIVEL_PARA_ESTADO[situacao.ultimoSync.nivel] }
-      : { texto: 'Sem registro ultimo-sync.json ainda.', estado: 'desconhecido' },
+      ? { texto: textoUltimoSync(situacao.ultimoSync.detalhe), estado: NIVEL_PARA_ESTADO[situacao.ultimoSync.nivel] }
+      : { texto: TEXTO_SEM_REGISTRO_SYNC, estado: 'desconhecido' },
     { texto: sonda.detalhe, estado: NIVEL_PARA_ESTADO[sonda.nivel] },
   ];
   if (itens.every((item) => item.estado === 'desconhecido')) {
