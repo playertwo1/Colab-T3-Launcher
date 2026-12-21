@@ -2,11 +2,16 @@
 //! comandos específicos, estado gerenciado e validação de argumentos.
 
 mod ajustes;
+mod comandos_vm;
 mod comum;
 mod consumo;
 mod drive;
 mod estado;
+mod janela;
+mod launcher;
 mod paginas_vm;
+mod sessao;
+mod vm_controle;
 
 use central_core::processos::ExecutorProcesso;
 use central_core::{consultar_diagnostico, validar_distro, ConsultaDiagnostico};
@@ -28,14 +33,28 @@ pub fn run() {
         .setup(|app| {
             // Mesma pasta que o WPF usa (`Environment.SpecialFolder.LocalApplicationData`).
             let pasta_local = app.path().local_data_dir()?;
-            let estado = EstadoApp::carregar(pasta_local)?;
+            // Os scripts do launcher vão como recurso (`launcher/`); `Colab-T3.bat` segue sendo a recuperação.
+            let launcher = match app.path().resource_dir() {
+                Ok(recursos) => launcher::resolver_launcher(&recursos),
+                Err(erro) => Err(erro.to_string()),
+            };
+            let estado = EstadoApp::carregar(pasta_local)?.com_launcher(launcher);
+            estado.definir_app(app.handle().clone());
             app.manage(estado);
             Ok(())
         })
         .on_window_event(|janela, evento| {
-            // Fechar a janela cancela consultas e o monitoramento de consumo.
-            if let WindowEvent::CloseRequested { .. } = evento {
-                janela.app_handle().state::<EstadoApp>().encerrar_consumo();
+            // Com VM ou troca em curso, ou sessão ativa, a janela só fecha depois da decisão da pessoa
+            // (`janela_decidir_fechamento`). Fechar nunca para a VM por conta própria.
+            if let WindowEvent::CloseRequested { api, .. } = evento {
+                let app = janela.app_handle();
+                let estado = app.state::<EstadoApp>();
+                if comandos_vm::pedir_confirmacao_de_fechamento(&estado, app) {
+                    api.prevent_close();
+                } else {
+                    // Fechar a janela cancela consultas e o monitoramento de consumo.
+                    estado.encerrar_consumo();
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -55,6 +74,21 @@ pub fn run() {
             drive::drive_abrir_link,
             paginas_vm::opencode_consultar,
             paginas_vm::midia_consultar,
+            comandos_vm::vm_perfis,
+            comandos_vm::vm_status,
+            comandos_vm::vm_iniciar,
+            comandos_vm::vm_cancelar_espera,
+            comandos_vm::vm_parar,
+            comandos_vm::vm_situacao,
+            comandos_vm::vm_configurar_opencode,
+            comandos_vm::vm_abrir_central_antiga,
+            comandos_vm::sessao_estado,
+            comandos_vm::sessoes_conferir,
+            comandos_vm::sessao_abrir_notebook,
+            comandos_vm::troca_iniciar,
+            comandos_vm::troca_retomar,
+            comandos_vm::troca_cancelar,
+            comandos_vm::janela_decidir_fechamento,
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a Central Colab");

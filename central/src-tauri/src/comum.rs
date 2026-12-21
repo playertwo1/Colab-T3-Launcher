@@ -30,6 +30,16 @@ pub enum CodigoErro {
     Cancelado,
     /// Falha inesperada de E/S ou de execução.
     Falha,
+    /// Os arquivos do launcher não foram encontrados nos recursos do aplicativo.
+    LauncherAusente,
+    /// Índice de perfil fora do catálogo (1 a 7).
+    PerfilInvalido,
+    /// Já existe uma operação de VM em andamento; só uma por vez.
+    OperacaoVmEmAndamento,
+    /// A ação consome unidades ou exige que a pessoa confirme antes.
+    ConfirmacaoNecessaria,
+    /// A troca de VM não pode seguir (sem troca pendente, pendente demais, falha ao gravar).
+    TrocaInvalida,
 }
 
 /// Erro devolvido pelo comando. Serializado como `{ codigo, mensagem }`.
@@ -65,6 +75,8 @@ pub enum NivelItem {
     Atencao,
     Erro,
     Desconhecido,
+    /// Operação em curso (`EstadoItem.Andamento` do WPF).
+    Andamento,
 }
 
 /// Aviso da página: texto e nível, como o `AvisoPagina` do WPF.

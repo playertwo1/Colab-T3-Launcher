@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sessoes-conferir"
+description = "Enables the sessoes_conferir command without any pre-configured scope."
+commands.allow = ["sessoes_conferir"]
+
+[[permission]]
+identifier = "deny-sessoes-conferir"
+description = "Denies the sessoes_conferir command without any pre-configured scope."
+commands.deny = ["sessoes_conferir"]

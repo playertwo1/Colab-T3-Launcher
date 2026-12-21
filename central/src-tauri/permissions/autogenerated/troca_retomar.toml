@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-troca-retomar"
+description = "Enables the troca_retomar command without any pre-configured scope."
+commands.allow = ["troca_retomar"]
+
+[[permission]]
+identifier = "deny-troca-retomar"
+description = "Denies the troca_retomar command without any pre-configured scope."
+commands.deny = ["troca_retomar"]

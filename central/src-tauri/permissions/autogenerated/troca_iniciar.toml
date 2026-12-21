@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-troca-iniciar"
+description = "Enables the troca_iniciar command without any pre-configured scope."
+commands.allow = ["troca_iniciar"]
+
+[[permission]]
+identifier = "deny-troca-iniciar"
+description = "Denies the troca_iniciar command without any pre-configured scope."
+commands.deny = ["troca_iniciar"]

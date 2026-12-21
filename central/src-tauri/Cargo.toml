@@ -13,10 +13,11 @@ central-core = { path = "../crates/central-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
-tokio = { version = "1", features = ["sync", "macros"] }
+tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }
 tokio-util = "0.7"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["sync", "macros", "rt", "rt-multi-thread", "time", "test-util"] }

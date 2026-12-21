@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-janela-decidir-fechamento"
+description = "Enables the janela_decidir_fechamento command without any pre-configured scope."
+commands.allow = ["janela_decidir_fechamento"]
+
+[[permission]]
+identifier = "deny-janela-decidir-fechamento"
+description = "Denies the janela_decidir_fechamento command without any pre-configured scope."
+commands.deny = ["janela_decidir_fechamento"]

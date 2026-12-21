@@ -454,7 +454,7 @@ pub fn comando_de_abertura(alvo: &str) -> (&'static str, Vec<String>) {
     ("explorer.exe", vec![alvo.to_owned()])
 }
 
-fn abrir_no_explorador(alvo: &str) -> std::io::Result<()> {
+pub(crate) fn abrir_no_explorador(alvo: &str) -> std::io::Result<()> {
     let (programa, argumentos) = comando_de_abertura(alvo);
     std::process::Command::new(programa)
         .args(argumentos)

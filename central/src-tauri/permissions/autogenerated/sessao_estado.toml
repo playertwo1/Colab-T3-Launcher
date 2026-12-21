@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sessao-estado"
+description = "Enables the sessao_estado command without any pre-configured scope."
+commands.allow = ["sessao_estado"]
+
+[[permission]]
+identifier = "deny-sessao-estado"
+description = "Denies the sessao_estado command without any pre-configured scope."
+commands.deny = ["sessao_estado"]

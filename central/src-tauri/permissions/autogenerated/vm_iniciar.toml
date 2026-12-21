@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vm-iniciar"
+description = "Enables the vm_iniciar command without any pre-configured scope."
+commands.allow = ["vm_iniciar"]
+
+[[permission]]
+identifier = "deny-vm-iniciar"
+description = "Denies the vm_iniciar command without any pre-configured scope."
+commands.deny = ["vm_iniciar"]

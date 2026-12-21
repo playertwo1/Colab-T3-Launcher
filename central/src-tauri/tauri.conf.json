@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +43,18 @@
       "webviewInstallMode": {
         "type": "offlineInstaller"
       }
+    },
+    "resources": {
+      "../../Colab-T3.bat": "launcher/Colab-T3.bat",
+      "../../Colab-T3-GUI.ps1": "launcher/Colab-T3-GUI.ps1",
+      "../../Colab-T3-GUI.Core.psm1": "launcher/Colab-T3-GUI.Core.psm1",
+      "../../colab-t3.sh": "launcher/colab-t3.sh",
+      "../../remote.sh": "launcher/remote.sh",
+      "../../remote-maya.sh": "launcher/remote-maya.sh",
+      "../../mcp-colab-bridge.sh": "launcher/mcp-colab-bridge.sh",
+      "../../configurar-opencode.ps1": "launcher/configurar-opencode.ps1",
+      "../../colab_mcp.py": "launcher/colab_mcp.py",
+      "../../central_mcp.py": "launcher/central_mcp.py"
     }
   }
 }
