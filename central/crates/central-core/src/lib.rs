@@ -13,6 +13,7 @@ pub mod diagnostico;
 pub mod drive;
 pub mod estado;
 pub mod midia;
+pub mod powershell;
 pub mod processos;
 pub mod registro_falhas;
 pub mod sessao;

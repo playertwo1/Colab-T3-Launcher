@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use central_core::adaptador::{localizar_launcher, ARQUIVO_BAT};
+use central_core::powershell::encontrar_powershell7;
 
 pub const ARQUIVO_CONFIGURAR_OPENCODE: &str = "configurar-opencode.ps1";
 
@@ -56,33 +57,6 @@ impl Lancador for LancadorSistema {
         }
         comando.spawn().map(|_| ())
     }
-}
-
-/// Pastas onde procurar o `pwsh.exe`: `Program Files\PowerShell\7` primeiro, depois o PATH.
-pub fn candidatos_powershell7(program_files: Option<&str>, path: Option<&str>) -> Vec<PathBuf> {
-    let mut pastas = Vec::new();
-    if let Some(base) = program_files.filter(|texto| !texto.trim().is_empty()) {
-        pastas.push(PathBuf::from(base).join("PowerShell").join("7"));
-    }
-    if let Some(path) = path {
-        pastas.extend(
-            std::env::split_paths(path)
-                .filter(|pasta| !pasta.as_os_str().is_empty()),
-        );
-    }
-    pastas
-}
-
-/// Só aceita PowerShell 7 completo. Cópias embutidas em outros programas vêm sem a pasta
-/// `Modules` e não executam o script. O atalho da Loja (`WindowsApps`) é aceito como está.
-pub fn encontrar_powershell7(pastas: &[PathBuf]) -> Option<PathBuf> {
-    pastas.iter().find_map(|pasta| {
-        let candidato = pasta.join("pwsh.exe");
-        let texto = pasta.to_string_lossy().trim_end_matches('\\').to_lowercase();
-        let atalho_da_loja = texto.ends_with(r"microsoft\windowsapps");
-        let completo = pasta.join("Modules").join("Microsoft.PowerShell.Utility").is_dir();
-        (candidato.is_file() && (atalho_da_loja || completo)).then_some(candidato)
-    })
 }
 
 /// `pwsh -NoProfile -NoExit -ExecutionPolicy Bypass -File <launcher>\configurar-opencode.ps1`.
@@ -230,32 +204,6 @@ mod testes {
             "Este passo precisa do PowerShell 7. Instale pelo Terminal com: winget install Microsoft.PowerShell"
         );
         assert!(lancador.chamadas.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn pwsh_embutido_sem_modulos_e_recusado_e_o_da_loja_e_aceito() {
-        let base = tempfile::tempdir().unwrap();
-        let embutido = base.path().join("outro");
-        std::fs::create_dir_all(&embutido).unwrap();
-        std::fs::write(embutido.join("pwsh.exe"), "x").unwrap();
-        let loja = base.path().join("Microsoft").join("WindowsApps");
-        std::fs::create_dir_all(&loja).unwrap();
-        std::fs::write(loja.join("pwsh.exe"), "x").unwrap();
-
-        assert_eq!(encontrar_powershell7(std::slice::from_ref(&embutido)), None);
-        assert_eq!(encontrar_powershell7(&[embutido, loja.clone()]), Some(loja.join("pwsh.exe")));
-    }
-
-    #[test]
-    fn candidatos_comecam_pelo_program_files_e_seguem_o_path() {
-        let separador = if cfg!(windows) { ';' } else { ':' };
-        let path = format!(r"C:\a{separador}C:\b");
-
-        let candidatos = candidatos_powershell7(Some(r"C:\Program Files"), Some(&path));
-
-        assert_eq!(candidatos[0], PathBuf::from(r"C:\Program Files").join("PowerShell").join("7"));
-        assert_eq!(candidatos.len(), 3);
-        assert_eq!(candidatos_powershell7(None, None), Vec::<PathBuf>::new());
     }
 
     #[test]

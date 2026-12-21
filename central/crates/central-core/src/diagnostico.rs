@@ -6,6 +6,7 @@
 //! resposta (tempo esgotado, cancelado, falha ao iniciar, erro interno). Nunca inventa valores.
 //! As execuções passam por [`ExecutorAssincrono`], o mesmo caminho dos demais módulos.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -115,7 +116,16 @@ impl<E: ExecutorAssincrono> Contexto<'_, E> {
 
 /// Executa todas as sondas e devolve os itens na ordem do WPF.
 /// As sondas rodam juntas; uma sonda que falhe não derruba as outras.
-pub async fn consultar_diagnostico<E: ExecutorAssincrono>(executor: &E, distro: &str) -> ConsultaDiagnostico {
+///
+/// `powershell7` é o `pwsh.exe` completo achado pela busca (`powershell::encontrar_powershell7`);
+/// é ele que a sonda executa. Sem ele, `pwsh_incompleto` diz se existe algum `pwsh.exe`
+/// (cópia sem `Modules`): aí o item é erro; se nenhum existe, é só ausência opcional.
+pub async fn consultar_diagnostico<E: ExecutorAssincrono>(
+    executor: &E,
+    distro: &str,
+    powershell7: Option<PathBuf>,
+    pwsh_incompleto: bool,
+) -> ConsultaDiagnostico {
     let ctx = Contexto {
         executor,
         distro,
@@ -131,7 +141,7 @@ pub async fn consultar_diagnostico<E: ExecutorAssincrono>(executor: &E, distro: 
         sonda_google_drive(&ctx),
         sonda_tailscale(&ctx),
         sonda_opencode(&ctx),
-        sonda_powershell7(&ctx),
+        sonda_powershell7(&ctx, powershell7.as_deref(), pwsh_incompleto),
     );
 
     ConsultaDiagnostico {
@@ -415,11 +425,35 @@ async fn sonda_opencode<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verific
     montar("opencode", "OpenCode", false, resposta)
 }
 
-async fn sonda_powershell7<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
-    // Há cópias embutidas sem a pasta Modules: respondem à versão, mas não rodam scripts.
+async fn sonda_powershell7<E: ExecutorAssincrono>(
+    ctx: &Contexto<'_, E>,
+    powershell7: Option<&std::path::Path>,
+    pwsh_incompleto: bool,
+) -> Verificacao {
+    let Some(pwsh) = powershell7 else {
+        // Sem PowerShell 7 completo não há o que executar. Uma cópia incompleta é problema;
+        // a ausência total é só recomendação, porque o item é opcional.
+        let resposta = if pwsh_incompleto {
+            Resposta::nova(
+                Achado::ComProblema,
+                "O pwsh.exe encontrado não carrega os módulos básicos do PowerShell (cópia incompleta, por exemplo a embutida em outro programa).",
+                Some("Instale o PowerShell 7 com 'winget install Microsoft.PowerShell' e abra a Central de novo."),
+                true,
+            )
+        } else {
+            Resposta::nova(
+                Achado::Ausente,
+                "PowerShell 7 não encontrado.",
+                Some("Opcional: instale o PowerShell 7 com 'winget install Microsoft.PowerShell'."),
+                true,
+            )
+        };
+        return montar("powershell-7", "PowerShell 7", true, resposta);
+    };
+    // Executa o mesmo pwsh.exe que o atalho "Configurar OpenCode" abre, não o do PATH.
     let res = ctx
         .executar(requisicao(
-            "pwsh.exe",
+            &pwsh.to_string_lossy(),
             &[
                 "-NoProfile",
                 "-Command",
@@ -493,8 +527,11 @@ mod testes {
         falso
     }
 
+    /// PowerShell 7 completo que a busca teria achado.
+    const CAMINHO_PS7: &str = r"C:\Program Files\PowerShell\7\pwsh.exe";
+
     async fn consultar(falso: &ExecutorFalso) -> ConsultaDiagnostico {
-        consultar_diagnostico(falso, "Ubuntu").await
+        consultar_diagnostico(falso, "Ubuntu", Some(PathBuf::from(CAMINHO_PS7)), false).await
     }
 
     fn item<'a>(consulta: &'a ConsultaDiagnostico, id: &str) -> &'a Verificacao {
@@ -515,6 +552,7 @@ mod testes {
         );
         assert!(item(&consulta, "powershell-7").opcional);
         assert_eq!(item(&consulta, "powershell-7").titulo, "PowerShell 7");
+        assert_eq!(item(&consulta, "powershell-7").detalhe, "PowerShell 7 disponível.");
     }
 
     #[tokio::test]
@@ -524,7 +562,7 @@ mod testes {
             falso.responder(ResultadoProcesso::concluido(0, vec![]));
         }
 
-        consultar_diagnostico(&falso, "Debian").await;
+        consultar_diagnostico(&falso, "Debian", Some(PathBuf::from(CAMINHO_PS7)), false).await;
 
         let pedidos = falso.chamadas();
         assert_eq!(pedidos.len(), 7);
@@ -542,7 +580,8 @@ mod testes {
         assert_eq!(pedidos[DRIVE].executavel, "tasklist.exe");
         assert_eq!(pedidos[TAILSCALE].executavel, "tailscale");
         assert_eq!(pedidos[OPENCODE].executavel, "cmd.exe");
-        assert_eq!(pedidos[POWERSHELL].executavel, "pwsh.exe");
+        // Executa o caminho encontrado pela busca, não o nome "pwsh.exe" do PATH.
+        assert_eq!(pedidos[POWERSHELL].executavel, CAMINHO_PS7);
     }
 
     #[tokio::test]
@@ -593,6 +632,52 @@ mod testes {
         assert_eq!(ps7.estado, EstadoItem::Erro);
         assert_eq!(ps7.detalhe, "Saiu com código 2.");
         assert_eq!(ps7.como_resolver.as_deref(), Some("Verifique a instalação do PowerShell 7."));
+    }
+
+    #[tokio::test]
+    async fn sem_powershell7_mas_com_copia_incompleta_nao_executa_e_vira_erro() {
+        let falso = ExecutorFalso::new();
+        for _ in 0..6 {
+            falso.responder(ResultadoProcesso::concluido(0, vec![]));
+        }
+
+        let consulta = consultar_diagnostico(&falso, "Ubuntu", None, true).await;
+
+        let ps7 = item(&consulta, "powershell-7");
+        assert_eq!(ps7.estado, EstadoItem::Erro);
+        assert!(ps7.opcional);
+        assert!(ps7.medido);
+        assert_eq!(
+            ps7.detalhe,
+            "O pwsh.exe encontrado não carrega os módulos básicos do PowerShell (cópia incompleta, por exemplo a embutida em outro programa)."
+        );
+        assert_eq!(
+            ps7.como_resolver.as_deref(),
+            Some("Instale o PowerShell 7 com 'winget install Microsoft.PowerShell' e abra a Central de novo.")
+        );
+        // Só as seis outras sondas rodam: a cópia incompleta não é executada.
+        assert_eq!(falso.chamadas().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn sem_nenhum_powershell7_vira_atencao_opcional_sem_executar() {
+        let falso = ExecutorFalso::new();
+        for _ in 0..6 {
+            falso.responder(ResultadoProcesso::concluido(0, vec![]));
+        }
+
+        let consulta = consultar_diagnostico(&falso, "Ubuntu", None, false).await;
+
+        let ps7 = item(&consulta, "powershell-7");
+        assert_eq!(ps7.estado, EstadoItem::Atencao);
+        assert!(ps7.opcional);
+        assert!(ps7.medido);
+        assert_eq!(ps7.detalhe, "PowerShell 7 não encontrado.");
+        assert_eq!(
+            ps7.como_resolver.as_deref(),
+            Some("Opcional: instale o PowerShell 7 com 'winget install Microsoft.PowerShell'.")
+        );
+        assert_eq!(falso.chamadas().len(), 6);
     }
 
     #[tokio::test]

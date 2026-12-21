@@ -15,9 +15,9 @@ use crate::janela::{
     decidir_fechamento, motivo_do_fechamento, pedido_de_fechamento, DecisaoFechamento, ResultadoFechamentoDto,
     EVENTO_FECHAMENTO,
 };
-use crate::launcher::{
-    abrir_central_antiga, abrir_configurar_opencode, candidatos_powershell7, LancadorSistema,
-};
+use central_core::powershell::candidatos_powershell7;
+
+use crate::launcher::{abrir_central_antiga, abrir_configurar_opencode, LancadorSistema};
 use crate::sessao::{
     CancelamentoTrocaDto, ConferenciaSessoesDto, ModalidadeDto, ResultadoAbrirNotebookDto, SessaoEstadoDto,
 };

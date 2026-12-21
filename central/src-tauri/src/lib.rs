@@ -15,6 +15,7 @@ mod sessao;
 mod t3code;
 mod vm_controle;
 
+use central_core::powershell::{candidatos_powershell7, encontrar_powershell7, existe_algum_pwsh};
 use central_core::processos::ExecutorProcesso;
 use central_core::{consultar_diagnostico, validar_distro, ConsultaDiagnostico};
 use tauri::{Manager, State, WindowEvent};
@@ -29,7 +30,14 @@ async fn diagnostico_consultar(
     distro: Option<String>,
 ) -> Result<ConsultaDiagnostico, String> {
     let distro = validar_distro(distro.as_deref())?;
-    let consulta = consultar_diagnostico(&ExecutorProcesso, &distro).await;
+    // Mesma busca do "Configurar OpenCode": o diagnóstico executa o pwsh que o atalho abriria.
+    let pastas = candidatos_powershell7(
+        std::env::var("ProgramFiles").ok().as_deref(),
+        std::env::var("PATH").ok().as_deref(),
+    );
+    let powershell7 = encontrar_powershell7(&pastas);
+    let pwsh_incompleto = powershell7.is_none() && existe_algum_pwsh(&pastas);
+    let consulta = consultar_diagnostico(&ExecutorProcesso, &distro, powershell7, pwsh_incompleto).await;
     *bloquear(&estado.ultimo_diagnostico) = Some(consulta.clone());
     Ok(consulta)
 }
