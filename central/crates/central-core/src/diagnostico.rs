@@ -368,6 +368,26 @@ async fn sonda_tailscale<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verifi
     montar("tailscale", "Tailscale", false, resposta)
 }
 
+/// `cmd.exe /c` sem o programa no PATH sai com 9009 (ou 1) e escreve "não é reconhecido"
+/// (pt-BR) ou "is not recognized" (en). A codificação pode corromper "não", então a
+/// comparação usa só palavras ASCII.
+fn cmd_nao_reconheceu_comando(res: &ResultadoProcesso) -> bool {
+    if res.estado != EstadoExecucaoProcesso::Concluido {
+        return false;
+    }
+    if res.codigo_saida == Some(9009) {
+        return true;
+    }
+    if res.codigo_saida == Some(0) {
+        return false;
+    }
+    res.linhas_stderr
+        .iter()
+        .chain(res.linhas_stdout.iter())
+        .map(|l| l.to_lowercase())
+        .any(|l| l.contains("reconhecido como um comando") || l.contains("recognized as an internal"))
+}
+
 async fn sonda_opencode<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
     // Instalado pelo npm: o comando é um .cmd, que só o cmd.exe localiza pelo PATH.
     let res = ctx
@@ -377,6 +397,15 @@ async fn sonda_opencode<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verific
             Codificacao::Utf8,
         ))
         .await;
+    // Comando fora do PATH é o mesmo caso de executável ausente.
+    let res = if cmd_nao_reconheceu_comando(&res) {
+        ResultadoProcesso {
+            estado: EstadoExecucaoProcesso::ExecutavelAusente,
+            ..res
+        }
+    } else {
+        res
+    };
     let resposta = mapear_basico(
         &res,
         "OpenCode disponível.".to_string(),
@@ -583,6 +612,72 @@ mod testes {
         let opencode = item(&consulta, "opencode");
         assert_eq!(opencode.estado, EstadoItem::Erro);
         assert!(!opencode.medido);
+    }
+
+    /// Resposta do cmd.exe quando o `opencode` não está no PATH.
+    fn cmd_sem_comando(codigo: i32, stderr: &str) -> ResultadoProcesso {
+        ResultadoProcesso {
+            linhas_stderr: vec![stderr.to_string()],
+            ..ResultadoProcesso::concluido(codigo, vec![])
+        }
+    }
+
+    fn verificar_opencode_ausente(consulta: &ConsultaDiagnostico) {
+        let opencode = item(consulta, "opencode");
+        assert_eq!(opencode.detalhe, "Executável não encontrado.");
+        assert_eq!(opencode.estado, EstadoItem::Erro);
+        assert!(opencode.medido);
+        assert_eq!(
+            opencode.como_resolver.as_deref(),
+            Some("Instale o OpenCode ou adicione ao PATH.")
+        );
+    }
+
+    #[tokio::test]
+    async fn opencode_fora_do_path_com_mensagem_em_portugues_vira_ausente() {
+        let res = cmd_sem_comando(
+            1,
+            "'opencode' não é reconhecido como um comando interno ou externo,",
+        );
+        let consulta = consultar(&ambiente(vec![(OPENCODE, res)])).await;
+        verificar_opencode_ausente(&consulta);
+    }
+
+    #[tokio::test]
+    async fn opencode_fora_do_path_com_mensagem_em_ingles_vira_ausente() {
+        let res = cmd_sem_comando(
+            1,
+            "'opencode' is not recognized as an internal or external command,",
+        );
+        let consulta = consultar(&ambiente(vec![(OPENCODE, res)])).await;
+        verificar_opencode_ausente(&consulta);
+    }
+
+    #[tokio::test]
+    async fn opencode_codigo_9009_vira_ausente() {
+        let consulta = consultar(&ambiente(vec![(OPENCODE, ResultadoProcesso::concluido(9009, vec![]))])).await;
+        verificar_opencode_ausente(&consulta);
+    }
+
+    #[tokio::test]
+    async fn opencode_com_codigo_1_e_outro_stderr_continua_problema() {
+        let res = cmd_sem_comando(1, "erro qualquer ao executar");
+        let consulta = consultar(&ambiente(vec![(OPENCODE, res)])).await;
+
+        let opencode = item(&consulta, "opencode");
+        assert_eq!(opencode.estado, EstadoItem::Erro);
+        assert_eq!(opencode.detalhe, "Saiu com código 1.");
+        assert!(opencode.medido);
+    }
+
+    #[tokio::test]
+    async fn opencode_instalado_com_opcao_nao_reconhecida_nao_vira_ausente() {
+        // O próprio OpenCode pode recusar uma opção: isso não é "fora do PATH".
+        let res = cmd_sem_comando(1, "error: option '--version' not recognized");
+        let consulta = consultar(&ambiente(vec![(OPENCODE, res)])).await;
+
+        let opencode = item(&consulta, "opencode");
+        assert_eq!(opencode.detalhe, "Saiu com código 1.");
     }
 
     #[tokio::test]
