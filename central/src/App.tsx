@@ -2,6 +2,8 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { BarraLateral } from './components/BarraLateral';
 import { useNavegacao } from './estado/navegacao';
 import { buscarPagina } from './paginas/catalogo';
+import { PaginaConfiguracoes } from './paginas/PaginaConfiguracoes';
+import { PaginaConsumo } from './paginas/PaginaConsumo';
 import { PaginaDiagnostico } from './paginas/PaginaDiagnostico';
 import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
 
@@ -10,6 +12,12 @@ function ConteudoPagina() {
   const pagina = buscarPagina(slug);
   if (pagina.slug === 'diagnostico') {
     return <PaginaDiagnostico />;
+  }
+  if (pagina.slug === 'consumo') {
+    return <PaginaConsumo />;
+  }
+  if (pagina.slug === 'configuracoes') {
+    return <PaginaConfiguracoes />;
   }
   return <PaginaNaoMigrada nome={pagina.nome} />;
 }
