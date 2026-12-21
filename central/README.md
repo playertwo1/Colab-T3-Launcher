@@ -41,7 +41,7 @@ npx vitest run                              # contrato e comando na interface
 - Core portado com testes: processos, escrita atômica, ajustes, analisadores, Drive, VM, consumo
   (histórico e monitor), adaptador colab, sessão e troca de VM, mídia, registro de falhas e diagnóstico.
   Sessão e troca ainda não estão ligadas a comandos Tauri nem à interface.
-- Na interface estão ligados Diagnóstico, Consumo e Configurações. As demais páginas mostram "Ainda não migrada — use a versão WPF".
+- Na interface estão ligados Diagnóstico, Consumo, Configurações, Google Drive, OpenCode e Mídia AV1. As demais páginas mostram "Ainda não migrada — use a versão WPF".
 - O instalador NSIS com WebView2 offline está configurado, mas não foi gerado nesta fase.
 - Sem permissões de shell nem plugins: a janela só chama os comandos listados em `src-tauri/build.rs`
   (diagnóstico, ajustes e consumo) e escuta os eventos do monitoramento de consumo.

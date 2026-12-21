@@ -1,0 +1,267 @@
+// Estado da página Google Drive: redutor puro, regras de habilitação e textos. A página
+// (`PaginaGoogleDrive.tsx`) só despacha ações e renderiza. Textos e rótulos seguem o WPF.
+
+import {
+  abrirLinkDrive,
+  abrirPastaDrive,
+  emitirSondaDrive,
+  escolherPastaDrive,
+  procurarDrive,
+  verificarSondaDrive,
+} from '../lib/drive';
+import type {
+  AvisoPagina,
+  DestinoLinkDrive,
+  DestinoPastaDrive,
+  EscolhaPastaDrive,
+  EstadoSondaDrive,
+  NivelItem,
+  ResultadoSondaDrive,
+  SituacaoDrive,
+  SondaAtivaDrive,
+  CandidataDrive,
+} from '../lib/contratos-drive';
+import { formatarDataHoraPtBr } from '../lib/formatacao';
+
+export const TITULOS_DESTINO_PASTA: Record<DestinoPastaDrive, string> = {
+  raiz: 'Meu Drive',
+  openCodeWorkspace: 'OpenCode — workspace',
+  openCodeOutputs: 'OpenCode — outputs',
+  openCodeLogs: 'OpenCode — logs',
+  openCodeDiagnostico: 'OpenCode — diagnóstico',
+  midiaEntrada: 'Mídia AV1 — entrada',
+  midiaBiblioteca: 'Mídia AV1 — biblioteca',
+  midiaEstado: 'Mídia AV1 — estado',
+};
+
+export const TEXTO_ORIENTACAO_STREAMING =
+  'O modo streaming serve: marque como offline só o que precisar. Não espelhe os 5 TB inteiros neste PC.';
+
+export const TEXTO_PASTAS_SO_EXISTENTES =
+  'As pastas só são abertas se já existirem. O aplicativo não cria nem apaga pastas do usuário.';
+
+/** Ação que pode falhar nesta página. "Tentar de novo" repete exatamente esta ação. */
+export type AcaoDrive =
+  | { tipo: 'procurar' }
+  | { tipo: 'escolher' }
+  | { tipo: 'emitir' }
+  | { tipo: 'verificar' }
+  | { tipo: 'pasta'; destino: DestinoPastaDrive }
+  | { tipo: 'link'; destino: DestinoLinkDrive };
+
+export function chaveAcaoDrive(acao: AcaoDrive): string {
+  return acao.tipo === 'pasta' || acao.tipo === 'link' ? `${acao.tipo}:${acao.destino}` : acao.tipo;
+}
+
+export interface ErroPaginaDrive {
+  mensagem: string;
+  acao: AcaoDrive;
+}
+
+export interface EstadoPaginaDrive {
+  /** Chave da operação em curso (`procurar`, `pasta:raiz`...) ou `null`. */
+  operacao: string | null;
+  situacao: SituacaoDrive | null;
+  sonda: SondaAtivaDrive | null;
+  resultadoSonda: ResultadoSondaDrive | null;
+  /** Aviso da última ação que o justifica (verificação, escolha de pasta, sonda emitida). */
+  aviso: AvisoPagina | null;
+  erro: ErroPaginaDrive | null;
+}
+
+export const ESTADO_INICIAL_DRIVE: EstadoPaginaDrive = {
+  operacao: chaveAcaoDrive({ tipo: 'procurar' }),
+  situacao: null,
+  sonda: null,
+  resultadoSonda: null,
+  aviso: null,
+  erro: null,
+};
+
+export type AcaoPaginaDrive =
+  | { tipo: 'iniciou'; acao: AcaoDrive }
+  | { tipo: 'terminou' }
+  | { tipo: 'situacao'; situacao: SituacaoDrive }
+  | { tipo: 'aviso'; aviso: AvisoPagina | null }
+  | { tipo: 'sonda'; sonda: SondaAtivaDrive }
+  | { tipo: 'resultadoSonda'; resultado: ResultadoSondaDrive }
+  | { tipo: 'erro'; erro: ErroPaginaDrive };
+
+export function reduzirDrive(estado: EstadoPaginaDrive, acao: AcaoPaginaDrive): EstadoPaginaDrive {
+  switch (acao.tipo) {
+    case 'iniciou':
+      return { ...estado, operacao: chaveAcaoDrive(acao.acao), erro: null };
+    case 'terminou':
+      return { ...estado, operacao: null };
+    case 'situacao':
+      return {
+        ...estado,
+        situacao: acao.situacao,
+        sonda: acao.situacao.sonda,
+        // Só mantém o resultado da sonda se ela for a mesma; outra sonda começa sem resposta.
+        resultadoSonda: estado.sonda?.id === acao.situacao.sonda?.id ? estado.resultadoSonda : null,
+        aviso: acao.situacao.aviso,
+        erro: null,
+      };
+    case 'aviso':
+      return { ...estado, aviso: acao.aviso };
+    case 'sonda':
+      return { ...estado, sonda: acao.sonda, resultadoSonda: null };
+    case 'resultadoSonda':
+      return { ...estado, resultadoSonda: acao.resultado, aviso: acao.resultado.aviso };
+    case 'erro':
+      return { ...estado, erro: acao.erro };
+  }
+}
+
+/** Há uma pasta Meu Drive legível. Sem ela, os botões de pasta e de sonda ficam desabilitados. */
+export function temRaizEfetiva(estado: EstadoPaginaDrive): boolean {
+  return estado.situacao?.raiz.raizEfetiva !== null && estado.situacao?.raiz.raizEfetiva !== undefined;
+}
+
+/** Motivo mostrado quando um botão depende da pasta Meu Drive. `null` quando há pasta. */
+export function motivoSemRaiz(estado: EstadoPaginaDrive): string | null {
+  if (temRaizEfetiva(estado)) {
+    return null;
+  }
+  if (estado.situacao === null) {
+    return 'Procure a pasta Meu Drive antes. Ainda não há leitura do Google Drive.';
+  }
+  return `Sem pasta Meu Drive legível: ${estado.situacao.raiz.detalhe}`;
+}
+
+export function ocupadoDrive(estado: EstadoPaginaDrive): boolean {
+  return estado.operacao !== null;
+}
+
+export function podeEmitirSonda(estado: EstadoPaginaDrive): boolean {
+  return !ocupadoDrive(estado) && temRaizEfetiva(estado);
+}
+
+export function podeVerificarSonda(estado: EstadoPaginaDrive): boolean {
+  return !ocupadoDrive(estado) && estado.sonda !== null;
+}
+
+export function podeAbrirPasta(estado: EstadoPaginaDrive): boolean {
+  return !ocupadoDrive(estado) && temRaizEfetiva(estado);
+}
+
+export function podeUsarCandidata(estado: EstadoPaginaDrive, candidata: CandidataDrive): boolean {
+  return !ocupadoDrive(estado) && candidata.acessivel;
+}
+
+export interface SondaApresentada {
+  rotulo: string;
+  nivel: NivelItem;
+  detalhe: string;
+}
+
+const ROTULO_SONDA: Record<EstadoSondaDrive, { rotulo: string; nivel: NivelItem }> = {
+  aguardando: { rotulo: 'Aguardando resposta', nivel: 'desconhecido' },
+  confirmada: { rotulo: 'Confirmada', nivel: 'ok' },
+  semRetorno: { rotulo: 'Sem retorno', nivel: 'desconhecido' },
+  rejeitada: { rotulo: 'Rejeitada', nivel: 'erro' },
+};
+
+/** Estado da sonda com prazo. Sem sonda, o estado é desconhecido e nada é inventado. */
+export function sondaApresentada(sonda: SondaAtivaDrive | null, resultado: ResultadoSondaDrive | null): SondaApresentada {
+  if (sonda === null) {
+    return { rotulo: 'Desconhecido', nivel: 'desconhecido', detalhe: 'Nenhum pedido de sonda pendente.' };
+  }
+  const prazo = `Prazo para a VM responder: ${formatarDataHoraPtBr(sonda.prazoLimiteUtc)}.`;
+  if (resultado === null) {
+    return {
+      rotulo: 'Aguardando resposta',
+      nivel: 'desconhecido',
+      detalhe: `Pedido ${sonda.id} gravado. ${prazo}`,
+    };
+  }
+  const { rotulo, nivel } = ROTULO_SONDA[resultado.estado];
+  const motivo = resultado.motivoRejeicao ? ` Motivo: ${resultado.motivoRejeicao}.` : '';
+  return { rotulo, nivel, detalhe: `${resultado.mensagem}${motivo} ${prazo}` };
+}
+
+/** Lista de origem da pasta Meu Drive: escolhida pela pessoa, achada sozinha, ou ausente. */
+export function origemRaiz(situacao: SituacaoDrive): string {
+  if (situacao.raiz.raizEfetiva === null) {
+    return 'Nenhuma pasta efetiva';
+  }
+  return situacao.raiz.escolhaUsuarioPrevaleceu
+    ? 'Escolhida manualmente (salva nos ajustes)'
+    : 'Encontrada automaticamente (não salva)';
+}
+
+export function textoDetalheCandidata(candidata: CandidataDrive): string {
+  if (candidata.tempoEsgotado) {
+    return 'Tempo esgotado ao verificar.';
+  }
+  return candidata.acessivel
+    ? `${candidata.origem} • Acessível`
+    : `${candidata.origem} • ${candidata.detalhe ?? 'Indisponível'}`;
+}
+
+export type ResultadoEscolha =
+  | { tipo: 'cancelada' }
+  | { tipo: 'concluida'; escolha: EscolhaPastaDrive; situacao: SituacaoDrive }
+  | { tipo: 'releituraFalhou'; escolha: EscolhaPastaDrive; erro: unknown };
+
+/**
+ * Escolhe a pasta e relê a situação. Cancelar não grava nada. Se a pasta foi salva mas a releitura
+ * falhar, devolve a escolha junto com o erro, para a tela mostrar as duas coisas.
+ */
+export async function escolherPastaERelerDrive(): Promise<ResultadoEscolha> {
+  const escolha = await escolherPastaDrive();
+  if (escolha === null) {
+    return { tipo: 'cancelada' };
+  }
+  try {
+    return { tipo: 'concluida', escolha, situacao: await procurarDrive() };
+  } catch (erro: unknown) {
+    return { tipo: 'releituraFalhou', escolha, erro };
+  }
+}
+
+/** Procura o cliente, a pasta e o último sync. Só lê. */
+export function procurarSituacaoDrive(): Promise<SituacaoDrive> {
+  return procurarDrive();
+}
+
+export function emitirSondaPagina(): Promise<SondaAtivaDrive> {
+  return emitirSondaDrive();
+}
+
+export function verificarSondaPagina(): Promise<ResultadoSondaDrive> {
+  return verificarSondaDrive();
+}
+
+export function abrirPastaPagina(destino: DestinoPastaDrive): Promise<void> {
+  return abrirPastaDrive(destino);
+}
+
+export function abrirLinkPagina(destino: DestinoLinkDrive): Promise<void> {
+  return abrirLinkDrive(destino);
+}
+
+/** Mensagem do erro quando ele é um `Error` com texto; senão, a mensagem padrão da operação. */
+export function mensagemDeFalhaDrive(erro: unknown, padrao: string): string {
+  return erro instanceof Error && erro.message.trim() !== '' ? erro.message : padrao;
+}
+
+export const MENSAGEM_MOTIVO_EMITIR = 'Configure ou procure a pasta Meu Drive antes de emitir a sonda.';
+
+/** Mensagem padrão de cada ação, usada quando o erro não traz texto próprio. */
+export function mensagemPadraoDrive(acao: AcaoDrive): string {
+  switch (acao.tipo) {
+    case 'procurar':
+      return 'Não foi possível verificar o Google Drive. Tente de novo.';
+    case 'escolher':
+      return 'Não foi possível selecionar a pasta. Tente de novo.';
+    case 'emitir':
+      return 'Não foi possível emitir a sonda. Tente de novo.';
+    case 'verificar':
+      return 'Não foi possível verificar a resposta da sonda. Tente de novo.';
+    case 'pasta':
+    case 'link':
+      return 'Não foi possível abrir o item escolhido.';
+  }
+}

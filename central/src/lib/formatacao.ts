@@ -42,3 +42,22 @@ export function formatarDataHoraPtBr(iso: string): string {
     partes.find((item) => item.type === tipo)?.value ?? '';
   return `${parte('day')}/${parte('month')}/${parte('year')} ${parte('hour')}:${parte('minute')}:${parte('second')}`;
 }
+
+/** Tamanho em GB, MB, KB ou bytes, como `FormatarBytes` do WPF: `1,50 GB`, `512 bytes`. */
+export function formatarBytesPtBr(bytes: number): string {
+  const absoluto = Math.abs(bytes);
+  const sinal = bytes < 0 ? '-' : '';
+  const GB = 1024 * 1024 * 1024;
+  const MB = 1024 * 1024;
+  const KB = 1024;
+  if (absoluto >= GB) {
+    return `${sinal}${formatarNumeroPtBr(absoluto / GB, 2)} GB`;
+  }
+  if (absoluto >= MB) {
+    return `${sinal}${formatarNumeroPtBr(absoluto / MB, 2)} MB`;
+  }
+  if (absoluto >= KB) {
+    return `${sinal}${formatarNumeroPtBr(absoluto / KB, 1)} KB`;
+  }
+  return `${sinal}${formatarInteiroPtBr(absoluto)} bytes`;
+}

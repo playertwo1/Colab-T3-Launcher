@@ -1,0 +1,254 @@
+import { invoke } from '@tauri-apps/api/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ResultadoSondaDrive, SituacaoDrive } from '../lib/contratos-drive';
+import {
+  chaveAcaoDrive,
+  ESTADO_INICIAL_DRIVE,
+  escolherPastaERelerDrive,
+  motivoSemRaiz,
+  origemRaiz,
+  podeEmitirSonda,
+  podeVerificarSonda,
+  reduzirDrive,
+  sondaApresentada,
+  textoDetalheCandidata,
+  type EstadoPaginaDrive,
+} from './estado-google-drive';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+const invokeFalso = vi.mocked(invoke);
+
+const situacaoSemRaiz: SituacaoDrive = {
+  versaoContrato: 1,
+  raizSalva: null,
+  cliente: { instalacao: 'instalado', execucao: 'emExecucao', nivel: 'ok', detalhe: 'Instalado e aberto neste PC.' },
+  raiz: {
+    raizEfetiva: null,
+    escolhaUsuarioPrevaleceu: false,
+    raizEscolhidaAusente: false,
+    nivel: 'atencao',
+    detalhe: 'Nenhuma pasta Meu Drive acessível encontrada.',
+  },
+  candidatas: [
+    { caminho: 'D:\\Meu Drive', origem: 'Unidade D', acessivel: true, tempoEsgotado: false, detalhe: null },
+    { caminho: 'E:\\Drive', origem: 'Unidade E', acessivel: false, tempoEsgotado: true, detalhe: null },
+  ],
+  ultimoSync: null,
+  sonda: null,
+  aviso: { nivel: 'atencao', texto: 'Nenhuma pasta Meu Drive encontrada.' },
+};
+
+const situacaoComRaiz: SituacaoDrive = {
+  ...situacaoSemRaiz,
+  raiz: {
+    raizEfetiva: 'D:\\Meu Drive',
+    escolhaUsuarioPrevaleceu: true,
+    raizEscolhidaAusente: false,
+    nivel: 'ok',
+    detalhe: 'Pasta escolhida legível: D:\\Meu Drive',
+  },
+  sonda: { id: 'sonda-1', prazoLimiteUtc: '2026-12-20T12:10:00Z' },
+};
+
+const resultadoConfirmada: ResultadoSondaDrive = {
+  estado: 'confirmada',
+  id: 'sonda-1',
+  mensagem: 'ID e hash conferem.',
+  motivoRejeicao: null,
+  aviso: { nivel: 'ok', texto: 'Sonda confirmada.' },
+};
+
+function comEstado(parcial: Partial<EstadoPaginaDrive>): EstadoPaginaDrive {
+  return { ...ESTADO_INICIAL_DRIVE, operacao: null, ...parcial };
+}
+
+beforeEach(() => {
+  invokeFalso.mockReset();
+});
+
+describe('redutor da página Google Drive', () => {
+  it('abre já em procura e sem situação', () => {
+    expect(ESTADO_INICIAL_DRIVE.operacao).toBe('procurar');
+    expect(ESTADO_INICIAL_DRIVE.situacao).toBeNull();
+  });
+
+  it('chave de operação distingue pasta e link', () => {
+    expect(chaveAcaoDrive({ tipo: 'pasta', destino: 'midiaEstado' })).toBe('pasta:midiaEstado');
+    expect(chaveAcaoDrive({ tipo: 'link', destino: 'meuDriveWeb' })).toBe('link:meuDriveWeb');
+    expect(chaveAcaoDrive({ tipo: 'escolher' })).toBe('escolher');
+  });
+
+  it('falha ao procurar de novo mantém a situação anterior e expõe o erro', () => {
+    const antes = comEstado({ situacao: situacaoComRaiz, sonda: situacaoComRaiz.sonda });
+    const depois = reduzirDrive(antes, {
+      tipo: 'erro',
+      erro: { mensagem: 'Não foi possível verificar o Google Drive. Tente de novo.', acao: { tipo: 'procurar' } },
+    });
+
+    expect(depois.situacao).toBe(situacaoComRaiz);
+    expect(depois.sonda?.id).toBe('sonda-1');
+    expect(depois.erro?.acao).toEqual({ tipo: 'procurar' });
+  });
+
+  it('a situação nova limpa o erro e puxa o aviso e a sonda dela', () => {
+    const proximo = reduzirDrive(
+      comEstado({ erro: { mensagem: 'x', acao: { tipo: 'procurar' } } }),
+      { tipo: 'situacao', situacao: situacaoComRaiz },
+    );
+
+    expect(proximo.erro).toBeNull();
+    expect(proximo.aviso).toEqual(situacaoComRaiz.aviso);
+    expect(proximo.sonda?.id).toBe('sonda-1');
+  });
+
+  it('o resultado da sonda some quando a sonda da situação nova é outra', () => {
+    const comResultado = comEstado({
+      situacao: situacaoComRaiz,
+      sonda: situacaoComRaiz.sonda,
+      resultadoSonda: resultadoConfirmada,
+    });
+    const outra = reduzirDrive(comResultado, {
+      tipo: 'situacao',
+      situacao: { ...situacaoComRaiz, sonda: { id: 'sonda-2', prazoLimiteUtc: '2026-12-20T13:00:00Z' } },
+    });
+    const mesma = reduzirDrive(comResultado, { tipo: 'situacao', situacao: situacaoComRaiz });
+
+    expect(outra.resultadoSonda).toBeNull();
+    expect(mesma.resultadoSonda).toBe(resultadoConfirmada);
+  });
+
+  it('emitir a sonda grava a nova e limpa a resposta anterior', () => {
+    const proximo = reduzirDrive(
+      comEstado({ situacao: situacaoComRaiz, resultadoSonda: resultadoConfirmada }),
+      { tipo: 'sonda', sonda: { id: 'sonda-9', prazoLimiteUtc: '2026-12-20T12:30:00Z' } },
+    );
+
+    expect(proximo.sonda?.id).toBe('sonda-9');
+    expect(proximo.resultadoSonda).toBeNull();
+  });
+
+  it('verificar a sonda põe o aviso da resposta na faixa', () => {
+    const proximo = reduzirDrive(comEstado({ situacao: situacaoComRaiz, sonda: situacaoComRaiz.sonda }), {
+      tipo: 'resultadoSonda',
+      resultado: resultadoConfirmada,
+    });
+
+    expect(proximo.resultadoSonda).toBe(resultadoConfirmada);
+    expect(proximo.aviso?.texto).toBe('Sonda confirmada.');
+  });
+});
+
+describe('habilitação e motivos', () => {
+  it('sem pasta efetiva, emitir a sonda fica desabilitado com o motivo do Rust', () => {
+    const estado = comEstado({ situacao: situacaoSemRaiz });
+
+    expect(podeEmitirSonda(estado)).toBe(false);
+    expect(motivoSemRaiz(estado)).toBe(
+      'Sem pasta Meu Drive legível: Nenhuma pasta Meu Drive acessível encontrada.',
+    );
+  });
+
+  it('antes da primeira leitura o motivo pede para procurar a pasta', () => {
+    expect(motivoSemRaiz(comEstado({}))).toContain('Procure a pasta Meu Drive');
+  });
+
+  it('com pasta efetiva a sonda pode ser emitida, mas só verificada depois de emitida', () => {
+    const semSonda = comEstado({ situacao: { ...situacaoComRaiz, sonda: null }, sonda: null });
+    const comSonda = comEstado({ situacao: situacaoComRaiz, sonda: situacaoComRaiz.sonda });
+
+    expect(podeEmitirSonda(semSonda)).toBe(true);
+    expect(podeVerificarSonda(semSonda)).toBe(false);
+    expect(podeVerificarSonda(comSonda)).toBe(true);
+  });
+
+  it('operação em curso desabilita tudo que depende de operação', () => {
+    const ocupado = comEstado({ situacao: situacaoComRaiz, sonda: situacaoComRaiz.sonda, operacao: 'emitir' });
+
+    expect(podeEmitirSonda(ocupado)).toBe(false);
+    expect(podeVerificarSonda(ocupado)).toBe(false);
+  });
+});
+
+describe('apresentação', () => {
+  it('origem da raiz diz de onde ela veio', () => {
+    expect(origemRaiz(situacaoComRaiz)).toBe('Escolhida manualmente (salva nos ajustes)');
+    expect(origemRaiz({ ...situacaoComRaiz, raiz: { ...situacaoComRaiz.raiz, escolhaUsuarioPrevaleceu: false } })).toBe(
+      'Encontrada automaticamente (não salva)',
+    );
+    expect(origemRaiz(situacaoSemRaiz)).toBe('Nenhuma pasta efetiva');
+  });
+
+  it('candidata que esgotou o tempo mostra a mensagem própria', () => {
+    expect(textoDetalheCandidata(situacaoSemRaiz.candidatas[1]!)).toBe('Tempo esgotado ao verificar.');
+    expect(textoDetalheCandidata(situacaoSemRaiz.candidatas[0]!)).toBe('Unidade D • Acessível');
+  });
+
+  it('sonda sem pedido mostra Desconhecido e nunca confirmação', () => {
+    expect(sondaApresentada(null, null)).toMatchObject({ rotulo: 'Desconhecido', nivel: 'desconhecido' });
+  });
+
+  it('sonda pendente mostra o prazo em pt-BR no fuso local', () => {
+    const apresentada = sondaApresentada({ id: 'sonda-1', prazoLimiteUtc: '2026-12-20T12:10:00Z' }, null);
+
+    expect(apresentada.rotulo).toBe('Aguardando resposta');
+    expect(apresentada.detalhe).toMatch(/^Pedido sonda-1 gravado\. Prazo para a VM responder: \d{2}\/12\/2026 \d{2}:10:00\.$/);
+  });
+
+  it('sonda rejeitada mostra erro e o motivo', () => {
+    const apresentada = sondaApresentada(
+      { id: 'sonda-1', prazoLimiteUtc: '2026-12-20T12:10:00Z' },
+      { ...resultadoConfirmada, estado: 'rejeitada', motivoRejeicao: 'hash diferente' },
+    );
+
+    expect(apresentada.nivel).toBe('erro');
+    expect(apresentada.detalhe).toContain('Motivo: hash diferente.');
+  });
+});
+
+describe('ações que chamam os comandos', () => {
+  it('escolher pasta cancelada não grava nada e não relê', async () => {
+    invokeFalso.mockResolvedValueOnce(null);
+
+    const resultado = await escolherPastaERelerDrive();
+
+    expect(resultado).toEqual({ tipo: 'cancelada' });
+    expect(invokeFalso).toHaveBeenCalledTimes(1);
+    expect(invokeFalso).toHaveBeenCalledWith('drive_escolher_pasta', {});
+  });
+
+  it('escolher pasta confirmada grava e relê a situação', async () => {
+    const escolha = {
+      versaoContrato: 1,
+      raizSalva: 'D:\\Meu Drive',
+      ultimoSync: null,
+      sonda: null,
+      aviso: { nivel: 'ok', texto: 'Pasta do Google Drive salva nos ajustes.' },
+    };
+    invokeFalso.mockResolvedValueOnce(escolha).mockResolvedValueOnce(situacaoComRaiz);
+
+    const resultado = await escolherPastaERelerDrive();
+
+    expect(resultado.tipo).toBe('concluida');
+    expect(invokeFalso).toHaveBeenNthCalledWith(2, 'drive_procurar', {});
+  });
+
+  it('se a releitura falhar, a pasta salva continua registrada e o erro volta junto', async () => {
+    const escolha = {
+      versaoContrato: 1,
+      raizSalva: 'D:\\Meu Drive',
+      ultimoSync: null,
+      sonda: null,
+      aviso: { nivel: 'ok', texto: 'Salva.' },
+    };
+    invokeFalso
+      .mockResolvedValueOnce(escolha)
+      .mockRejectedValueOnce({ codigo: 'falha', mensagem: 'Drive ocupado.' });
+
+    const resultado = await escolherPastaERelerDrive();
+
+    expect(resultado.tipo).toBe('releituraFalhou');
+    if (resultado.tipo === 'releituraFalhou') {
+      expect(resultado.escolha.raizSalva).toBe('D:\\Meu Drive');
+    }
+  });
+});

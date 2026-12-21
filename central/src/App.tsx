@@ -5,6 +5,9 @@ import { buscarPagina } from './paginas/catalogo';
 import { PaginaConfiguracoes } from './paginas/PaginaConfiguracoes';
 import { PaginaConsumo } from './paginas/PaginaConsumo';
 import { PaginaDiagnostico } from './paginas/PaginaDiagnostico';
+import { PaginaGoogleDrive } from './paginas/PaginaGoogleDrive';
+import { PaginaMidia } from './paginas/PaginaMidia';
+import { PaginaOpenCode } from './paginas/PaginaOpenCode';
 import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
 
 function ConteudoPagina() {
@@ -18,6 +21,15 @@ function ConteudoPagina() {
   }
   if (pagina.slug === 'configuracoes') {
     return <PaginaConfiguracoes />;
+  }
+  if (pagina.slug === 'google-drive') {
+    return <PaginaGoogleDrive />;
+  }
+  if (pagina.slug === 'opencode') {
+    return <PaginaOpenCode />;
+  }
+  if (pagina.slug === 'midia-av1') {
+    return <PaginaMidia />;
   }
   return <PaginaNaoMigrada nome={pagina.nome} />;
 }
