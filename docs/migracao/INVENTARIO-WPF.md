@@ -279,40 +279,57 @@ Corrompido: renomeado para `ajustes.corrompido-{yyyyMMdd-HHmmssfff}[-n].json`; r
 
 ### 3.3 `troca.json` — campos
 
+Enums são gravados como **inteiro** (índice na ordem declarada no C#), como o `System.Text.Json`
+grava um enum sem conversor. Gravado com `WriteIndented` (2 espaços).
+
 | Campo | Tipo |
 |---|---|
-| `id_troca` | string |
-| `origem`, `destino` | `OpenCode` ou `Midia` |
-| `estado_atual` | enum de `EstadoPassoTroca` (2.4) |
-| `proximo_passo` | string |
-| `passos_concluidos` | array de string |
+| `id_troca` | string (32 hex) |
+| `origem`, `destino` | inteiro: `ModalidadeVm` (0 = `OpenCode`, 1 = `Midia`) |
+| `estado_atual` | inteiro: índice de `EstadoPassoTroca` (tabela abaixo) |
+| `proximo_passo` | inteiro ou null: índice de `EstadoPassoTroca` |
+| `passos_concluidos` | array de inteiros: índices de `EstadoPassoTroca` |
 | `motivo` | string ou null |
 | `proxima_acao` | string ou null |
-| `atualizado_em` | string ISO-8601 |
+| `atualizado_em` | string ISO-8601 com offset, formato `DateTimeOffset` do STJ (ex.: `2026-05-10T14:05:00+00:00`) |
 | `nova_reserva_liberada` | bool |
+
+Tabela de `EstadoPassoTroca` (`src/CentralColab.Core/Sessao/MaquinaTrocaVm.cs:7-19`):
+
+| Índice | Valor | Índice | Valor |
+|---|---|---|---|
+| 0 | `NaoIniciada` | 5 | `ConfirmandoAusencia` |
+| 1 | `AguardandoFimLoteOuCheckpoint` | 6 | `LiberandoNovaReserva` |
+| 2 | `SincronizandoEConfirmando` | 7 | `Concluida` |
+| 3 | `ParandoPonteTelegram` | 8 | `Interrompida` |
+| 4 | `EncerrandoSessao` | 9 | `Cancelada` |
 
 **Exemplo sintético:**
 
 ```json
-{"id_troca":"troca-EXEMPLO-01","origem":"OpenCode","destino":"Midia","estado_atual":"EncerrandoSessao","proximo_passo":"ConfirmandoAusencia","passos_concluidos":["AguardandoFimLoteOuCheckpoint","SincronizandoEConfirmando"],"motivo":null,"proxima_acao":"Confirmar no navegador","atualizado_em":"2026-05-10T14:05:00Z","nova_reserva_liberada":false}
+{"id_troca":"troca-EXEMPLO-01","origem":0,"destino":1,"estado_atual":4,"proximo_passo":5,"passos_concluidos":[1,2],"motivo":null,"proxima_acao":"Confirmar no navegador","atualizado_em":"2026-05-10T14:05:00+00:00","nova_reserva_liberada":false}
 ```
+
+(Origem 0 = `OpenCode`; destino 1 = `Midia`; estado 4 = `EncerrandoSessao`; próximo passo 5 = `ConfirmandoAusencia`; passos concluídos 1 = `AguardandoFimLoteOuCheckpoint` e 2 = `SincronizandoEConfirmando`.)
 
 ### 3.4 `vinculo-sessao.json` — campos (somente testes)
 
+Enums são gravados como **inteiro** (índice na ordem declarada no C#), sem conversor de enum.
+
 | Campo | Tipo |
 |---|---|
-| `modalidade` | `OpenCode` ou `Midia` |
+| `modalidade` | inteiro: `ModalidadeVm` (0 = `OpenCode`, 1 = `Midia`; `VinculoSessao.cs:8-12`) |
 | `marcador` | hex (16 bytes aleatórios) |
-| `id_remoto` | string |
-| `endpoint_remoto` | string (regex `\A[A-Za-z0-9][A-Za-z0-9._:-]*\z`) |
-| `nome_sessao` | string |
-| `criado_em` | string ISO-8601 com offset |
-| `origem` | `Cli` ou `NotebookAssistido` |
+| `id_remoto` | string ou null |
+| `endpoint_remoto` | string ou null (regex `\A[A-Za-z0-9][A-Za-z0-9._:-]*\z`) |
+| `nome_sessao` | string ou null |
+| `criado_em` | string ISO-8601 com offset, formato `DateTimeOffset` do STJ (ex.: `2026-05-10T14:00:00-03:00`) |
+| `origem` | inteiro: `OrigemVinculoSessao` (0 = `Cli`, 1 = `NotebookAssistido`; `VinculoSessao.cs:14-18`) |
 
 **Exemplo sintético:**
 
 ```json
-{"modalidade":"OpenCode","marcador":"0f3a9c12e4b87d65a1c2e3f4a5b6c7d8","id_remoto":"EXEMPLO-ID","endpoint_remoto":"rgl-t3-gpu","nome_sessao":"rgl-t3-gpu","criado_em":"2026-05-10T14:00:00-03:00","origem":"Cli"}
+{"modalidade":0,"marcador":"0f3a9c12e4b87d65a1c2e3f4a5b6c7d8","id_remoto":"EXEMPLO-ID","endpoint_remoto":"rgl-t3-gpu","nome_sessao":"rgl-t3-gpu","criado_em":"2026-05-10T14:00:00-03:00","origem":0}
 ```
 
 ### 3.5 `falhas.log` — formato

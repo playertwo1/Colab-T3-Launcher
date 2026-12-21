@@ -15,6 +15,7 @@ pub mod estado;
 pub mod midia;
 pub mod processos;
 pub mod registro_falhas;
+pub mod sessao;
 pub mod vm;
 pub mod sistema;
 
