@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "allow-diagnostico-consultar",
+    "allow-diagnostico-exportar",
     "allow-ajustes-carregar",
     "allow-ajustes-salvar",
     "allow-consumo-consultar",

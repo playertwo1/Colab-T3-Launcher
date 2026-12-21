@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use central_core::analisadores::consumo::LeituraConsumo;
+use central_core::diagnostico::ConsultaDiagnostico;
 use central_core::ajustes::{AjustesUsuario, ArmazenamentoAjustes};
 use central_core::adaptador::ColabAdaptador;
 use central_core::consumo::{ConfiguracaoMonitoramentoConsumo, HistoricoConsumoJsonl, MonitorConsumo};
@@ -64,6 +65,9 @@ pub struct SituacaoConsumo {
     pub operacao_ativa: Option<String>,
     /// Cancela a operação de monitoramento em curso.
     pub cancelamento: Option<CancellationToken>,
+    /// Consulta avulsa (`consumo_consultar`) em curso, se houver. Some enquanto ela roda, mesmo
+    /// que a página que a pediu já tenha sido fechada.
+    pub consulta_avulsa: Option<String>,
 }
 
 /// Dados mutáveis compartilhados com as tarefas de fundo.
@@ -92,6 +96,8 @@ pub struct EstadoApp {
     pub sonda: Arc<Mutex<Option<SondaAtiva>>>,
     /// Pasta do launcher nos recursos do aplicativo, ou o motivo de não ter sido achada.
     pub launcher: Result<PathBuf, String>,
+    /// Última verificação do diagnóstico. A exportação grava este relatório, não o que a tela mandar.
+    pub ultimo_diagnostico: Mutex<Option<ConsultaDiagnostico>>,
     /// Janela do Tauri, conhecida só depois do `setup`. Os eventos de VM e troca saem por ela.
     pub app: Arc<OnceLock<AppHandle>>,
     pub consulta_sessoes: Arc<ConsultaSessoes>,
@@ -154,6 +160,7 @@ impl EstadoApp {
             operacao_drive: MutexAssincrono::new(()),
             sonda: Arc::new(Mutex::new(None)),
             launcher,
+            ultimo_diagnostico: Mutex::new(None),
             app,
             consulta_sessoes,
             vm,

@@ -112,9 +112,9 @@ describe('lerAtualizacaoConsumo', () => {
 
 describe('lerSituacaoConsumo', () => {
   it('aceita a situação sem monitoramento e sem última coleta', () => {
-    const situacao = lerSituacaoConsumo({ versaoContrato: 1, monitorando: false, operacao: null, ultima: null });
+    const situacao = lerSituacaoConsumo({ versaoContrato: 1, monitorando: false, operacao: null, consultando: false, ultima: null });
 
-    expect(situacao).toEqual({ versaoContrato: 1, monitorando: false, operacao: null, ultima: null });
+    expect(situacao).toEqual({ versaoContrato: 1, monitorando: false, operacao: null, consultando: false, ultima: null });
   });
 
   it('aceita a situação com monitoramento e a última coleta', () => {
@@ -122,6 +122,7 @@ describe('lerSituacaoConsumo', () => {
       versaoContrato: 1,
       monitorando: true,
       operacao: 'monitor-1-1',
+      consultando: false,
       ultima: atualizacaoValida,
     });
 
@@ -129,8 +130,20 @@ describe('lerSituacaoConsumo', () => {
     expect(situacao.ultima?.operacao).toBe('consulta-1-1');
   });
 
+  it('aceita a situação com consulta avulsa em andamento', () => {
+    const situacao = lerSituacaoConsumo({ versaoContrato: 1, monitorando: false, operacao: null, consultando: true, ultima: null });
+
+    expect(situacao.consultando).toBe(true);
+  });
+
+  it('recusa quando o campo consultando está ausente', () => {
+    expect(() => lerSituacaoConsumo({ versaoContrato: 1, monitorando: false, operacao: null, ultima: null })).toThrow(
+      /resposta.consultando|campo ausente/,
+    );
+  });
+
   it('recusa quando o campo monitorando está ausente', () => {
-    expect(() => lerSituacaoConsumo({ versaoContrato: 1, operacao: null, ultima: null })).toThrow(
+    expect(() => lerSituacaoConsumo({ versaoContrato: 1, operacao: null, consultando: false, ultima: null })).toThrow(
       /resposta.monitorando|campo ausente/,
     );
   });
@@ -149,6 +162,22 @@ describe('lerEventoConsumo', () => {
       expect(evento.operacao).toBe('consulta-1-1');
       expect(evento.leitura.valida).toBe(true);
     }
+  });
+
+  it('lê o fim de consulta avulsa com a mesma forma da coleta', () => {
+    const evento = lerEventoConsumo({ tipo: 'consultaAvulsa', ...atualizacaoValida });
+
+    expect(evento.tipo).toBe('consultaAvulsa');
+    if (evento.tipo === 'consultaAvulsa') {
+      expect(evento.operacao).toBe('consulta-1-1');
+      expect(evento.estadoLeitura).toBe('disponivel');
+    }
+  });
+
+  it('lê o fim de consulta avulsa com falha e a mensagem', () => {
+    expect(
+      lerEventoConsumo({ tipo: 'consultaAvulsaFalhou', operacao: 'consulta-1-1', mensagem: 'disco cheio.' }),
+    ).toEqual({ tipo: 'consultaAvulsaFalhou', operacao: 'consulta-1-1', mensagem: 'disco cheio.' });
   });
 
   it('lê falha de gravação do histórico com a mensagem', () => {

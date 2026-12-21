@@ -114,19 +114,16 @@ export function PaginaConsumo() {
     }
   }
 
-  useEffect(() => {
-    void carregarInicio();
-  }, [carregarInicio]);
-
-  // Assina as coletas do monitoramento e solta o listener ao desmontar. Ignora o desmonte
-  // que chega antes do `listen` terminar de registrar.
+  // Assina as coletas e o fim das consultas avulsas, e solta o listener ao desmontar. Ignora o
+  // desmonte que chega antes do `listen` terminar de registrar. Vem antes da carga inicial: o
+  // listener já registrado não perde o término de uma consulta que estava em curso ao abrir a página.
   useEffect(() => {
     let ativo = true;
     let remover: UnlistenFn | undefined;
 
     const aoReceber = (evento: EventoConsumo) => {
       despachar({ tipo: 'evento', evento });
-      if (evento.tipo === 'atualizado') {
+      if (evento.tipo === 'atualizado' || evento.tipo === 'consultaAvulsa') {
         historicoConsumo(LIMITE_HISTORICO)
           .then((historico) => {
             if (ativo) {
@@ -164,6 +161,10 @@ export function PaginaConsumo() {
       remover?.();
     };
   }, []);
+
+  useEffect(() => {
+    void carregarInicio();
+  }, [carregarInicio]);
 
   const itens = useMemo(() => itensConsumo(estado.atualizacao), [estado.atualizacao]);
   const pontos = useMemo(() => pontosSaldo(estado.registros), [estado.registros]);

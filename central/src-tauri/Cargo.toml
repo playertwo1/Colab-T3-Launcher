@@ -17,6 +17,7 @@ tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }
 tokio-util = "0.7"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+regex = "1"
 
 [dev-dependencies]
 tempfile = "3"

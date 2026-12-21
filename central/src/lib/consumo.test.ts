@@ -75,8 +75,8 @@ describe('comandos de consumo', () => {
   });
 
   it('iniciarMonitoramento e pararMonitoramento usam os nomes de comando do Rust', async () => {
-    invokeFalso.mockResolvedValueOnce({ versaoContrato: 1, monitorando: true, operacao: 'monitor-1-1', ultima: null });
-    invokeFalso.mockResolvedValueOnce({ versaoContrato: 1, monitorando: true, operacao: 'monitor-1-1', ultima: null });
+    invokeFalso.mockResolvedValueOnce({ versaoContrato: 1, monitorando: true, operacao: 'monitor-1-1', consultando: false, ultima: null });
+    invokeFalso.mockResolvedValueOnce({ versaoContrato: 1, monitorando: true, operacao: 'monitor-1-1', consultando: false, ultima: null });
 
     const iniciada = await iniciarMonitoramento();
     const parada = await pararMonitoramento();
@@ -88,7 +88,7 @@ describe('comandos de consumo', () => {
   });
 
   it('situacaoConsumo valida a situação ao reconectar a página', async () => {
-    invokeFalso.mockResolvedValueOnce({ versaoContrato: 1, monitorando: false, operacao: null, ultima: null });
+    invokeFalso.mockResolvedValueOnce({ versaoContrato: 1, monitorando: false, operacao: null, consultando: false, ultima: null });
 
     const situacao = await situacaoConsumo();
 

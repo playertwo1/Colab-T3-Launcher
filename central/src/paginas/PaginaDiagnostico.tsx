@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Aviso } from '../components/Aviso';
 import { EstadoIndicador } from '../components/EstadoIndicador';
 import { Botao } from '../components/ui/button';
-import { consultarDiagnostico } from '../lib/diagnostico';
+import { consultarDiagnostico, exportarDiagnostico } from '../lib/diagnostico';
 import type { ConsultaDiagnostico, VerificacaoDiagnostico } from '../lib/contratos';
+import {
+  podeExportarDiagnostico,
+  rotuloExportarDiagnostico,
+  textoExportado,
+  type SituacaoExportacao,
+} from './estado-diagnostico';
 
 type Situacao =
   | { tipo: 'carregando' }
@@ -15,6 +22,13 @@ function mensagemDe(erro: unknown): string {
     return erro.message;
   }
   return 'Erro desconhecido ao consultar o diagnóstico.';
+}
+
+function mensagemDeExportacao(erro: unknown): string {
+  if (erro instanceof Error && erro.message.trim() !== '') {
+    return erro.message;
+  }
+  return 'Não foi possível exportar o diagnóstico. Tente de novo.';
 }
 
 function ItemDiagnostico({ item }: { item: VerificacaoDiagnostico }) {
@@ -59,6 +73,10 @@ function resumoDe(consulta: ConsultaDiagnostico): string {
 /** Diagnóstico de dependências locais: consulta real ao sistema por meio do Rust. Somente leitura. */
 export function PaginaDiagnostico() {
   const [situacao, setSituacao] = useState<Situacao>({ tipo: 'carregando' });
+  const [exportando, setExportando] = useState(false);
+  const [exportacao, setExportacao] = useState<SituacaoExportacao>({ tipo: 'nenhuma' });
+  // Trava síncrona: dois cliques antes do re-render não abrem dois diálogos.
+  const exportandoRef = useRef(false);
 
   const consultar = useCallback(async () => {
     setSituacao({ tipo: 'carregando' });
@@ -74,6 +92,30 @@ export function PaginaDiagnostico() {
     void consultar();
   }, [consultar]);
 
+  const verificacaoConcluida = situacao.tipo === 'pronto';
+  const podeExportar = podeExportarDiagnostico(verificacaoConcluida, exportando);
+
+  // Cancelar o diálogo devolve `null`: não é erro e não mostra aviso.
+  const exportar = useCallback(async () => {
+    if (exportandoRef.current) {
+      return;
+    }
+    exportandoRef.current = true;
+    setExportando(true);
+    setExportacao({ tipo: 'nenhuma' });
+    try {
+      const resultado = await exportarDiagnostico();
+      if (resultado) {
+        setExportacao({ tipo: 'exportado', nomeArquivo: resultado.nomeArquivo });
+      }
+    } catch (erro: unknown) {
+      setExportacao({ tipo: 'erro', mensagem: mensagemDeExportacao(erro) });
+    } finally {
+      exportandoRef.current = false;
+      setExportando(false);
+    }
+  }, []);
+
   return (
     <section aria-labelledby="titulo-diagnostico" className="space-y-5">
       <header>
@@ -84,6 +126,31 @@ export function PaginaDiagnostico() {
           Confere WSL, Ubuntu, colab, Google Drive, Tailscale, OpenCode e PowerShell 7 neste computador. Somente leitura.
         </p>
       </header>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Botao
+          variante="fantasma"
+          disabled={!podeExportar}
+          aria-busy={exportando || undefined}
+          aria-describedby="ajuda-exportar-diagnostico"
+          onClick={() => void exportar()}
+        >
+          <Download aria-hidden="true" className="size-4" />
+          {rotuloExportarDiagnostico(exportando)}
+        </Botao>
+        <p id="ajuda-exportar-diagnostico" className="text-xs text-texto-suave">
+          {verificacaoConcluida
+            ? 'Grava a última verificação em um arquivo .txt, com dados pessoais mascarados.'
+            : 'Conclua uma verificação para liberar a exportação.'}
+        </p>
+      </div>
+
+      {exportacao.tipo === 'exportado' && <Aviso nivel="ok">{textoExportado(exportacao.nomeArquivo)}</Aviso>}
+      {exportacao.tipo === 'erro' && (
+        <Aviso nivel="erro" papel="alert">
+          {exportacao.mensagem}
+        </Aviso>
+      )}
 
       {situacao.tipo === 'carregando' && (
         <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm">

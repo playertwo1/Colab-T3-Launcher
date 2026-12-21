@@ -88,7 +88,7 @@ const diagnosticoComUmaPendencia: ConsultaDiagnostico = {
   ],
 };
 
-const consumoSemLeitura: SituacaoConsumo = { versaoContrato: 1, monitorando: false, operacao: null, ultima: null };
+const consumoSemLeitura: SituacaoConsumo = { versaoContrato: 1, monitorando: false, operacao: null, consultando: false, ultima: null };
 
 const todasPendentes = LEITURAS_PENDENTES;
 

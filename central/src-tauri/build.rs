@@ -4,6 +4,7 @@ fn main() {
         tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new().commands(&[
                 "diagnostico_consultar",
+                "diagnostico_exportar",
                 "ajustes_carregar",
                 "ajustes_salvar",
                 "consumo_consultar",

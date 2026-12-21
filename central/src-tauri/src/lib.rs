@@ -7,6 +7,7 @@ mod comum;
 mod consumo;
 mod drive;
 mod estado;
+mod exportacao_diagnostico;
 mod janela;
 mod launcher;
 mod paginas_vm;
@@ -16,16 +17,21 @@ mod vm_controle;
 
 use central_core::processos::ExecutorProcesso;
 use central_core::{consultar_diagnostico, validar_distro, ConsultaDiagnostico};
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, State, WindowEvent};
 
-use crate::estado::EstadoApp;
+use crate::estado::{bloquear, EstadoApp};
 
 /// Executa o diagnóstico de dependências locais com processos reais.
-/// `distro` é opcional e validado no Rust.
+/// `distro` é opcional e validado no Rust. A verificação fica guardada para a exportação.
 #[tauri::command]
-async fn diagnostico_consultar(distro: Option<String>) -> Result<ConsultaDiagnostico, String> {
+async fn diagnostico_consultar(
+    estado: State<'_, EstadoApp>,
+    distro: Option<String>,
+) -> Result<ConsultaDiagnostico, String> {
     let distro = validar_distro(distro.as_deref())?;
-    Ok(consultar_diagnostico(&ExecutorProcesso, &distro).await)
+    let consulta = consultar_diagnostico(&ExecutorProcesso, &distro).await;
+    *bloquear(&estado.ultimo_diagnostico) = Some(consulta.clone());
+    Ok(consulta)
 }
 
 pub fn run() {
@@ -61,6 +67,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             diagnostico_consultar,
+            exportacao_diagnostico::diagnostico_exportar,
             ajustes::ajustes_carregar,
             ajustes::ajustes_salvar,
             consumo::consumo_consultar,

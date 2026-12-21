@@ -13,14 +13,14 @@ use central_core::ajustes::AlertasConsumo;
 use central_core::analisadores::consumo::{EstadoConsumo, LeituraConsumo};
 use central_core::consumo::{
     avaliar_alertas_ajustes, consultar_consumo, executar_monitoramento, AlertaConsumo,
-    EventoConsumo, FonteConsumo, RegistroHistoricoConsumo, ResumoConsumoSessao,
+    EventoConsumo, FonteConsumo, MonitorConsumo, RegistroHistoricoConsumo, ResumoConsumoSessao,
 };
 use central_core::processos::ExecutorProcesso;
 use central_core::DISTRO_PADRAO;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, OwnedMutexGuard};
 
 use crate::estado::{bloquear, Compartilhado, EstadoApp};
 
@@ -125,6 +125,10 @@ pub enum EventoConsumoDto {
     // Boxed: a atualização é grande e o enum inteiro não deve crescer para todos os variantes.
     // serde serializa `Box<T>` como `T`, então o JSON enviado à interface não muda.
     Atualizado(Box<AtualizacaoConsumo>),
+    /// Fim de uma consulta avulsa. O resultado já está no estado; a página aberta só atualiza a tela.
+    ConsultaAvulsa(Box<AtualizacaoConsumo>),
+    /// A consulta avulsa terminou sem resultado gravado (ex.: histórico não gravado). Destrava a página.
+    ConsultaAvulsaFalhou { operacao: String, mensagem: String },
     FalhaRegistro { operacao: String, mensagem: String },
     Encerrado { operacao: String },
 }
@@ -136,6 +140,8 @@ pub struct SituacaoConsumoDto {
     pub versao_contrato: u8,
     pub monitorando: bool,
     pub operacao: Option<String>,
+    /// Há uma consulta avulsa em andamento (botão "Atualizar consumo" travado).
+    pub consultando: bool,
     pub ultima: Option<AtualizacaoConsumo>,
 }
 
@@ -364,6 +370,26 @@ impl Compartilhado {
             situacao.cancelamento = None;
         }
     }
+
+    /// Marca o fim da consulta avulsa (só se ainda for a mesma operação).
+    fn encerrar_consulta_avulsa(&self, operacao: &str) {
+        let mut situacao = bloquear(&self.situacao);
+        if situacao.consulta_avulsa.as_deref() == Some(operacao) {
+            situacao.consulta_avulsa = None;
+        }
+    }
+
+    /// Situação para a interface: monitoramento, consulta avulsa em curso e último resultado.
+    pub fn situacao_dto(&self) -> SituacaoConsumoDto {
+        let situacao = bloquear(&self.situacao);
+        SituacaoConsumoDto {
+            versao_contrato: VERSAO_CONTRATO,
+            monitorando: situacao.operacao_ativa.is_some(),
+            operacao: situacao.operacao_ativa.clone(),
+            consultando: situacao.consulta_avulsa.is_some(),
+            ultima: situacao.ultima.clone(),
+        }
+    }
 }
 
 impl EstadoApp {
@@ -376,11 +402,29 @@ impl EstadoApp {
     }
 
     /// Uma leitura agora. Recusada enquanto o monitoramento segura a trava do monitor.
-    pub async fn consultar_agora(&self) -> Result<AtualizacaoConsumo, String> {
-        let mut monitor = Arc::clone(&self.monitor)
+    /// Ao terminar, sai `consumo://evento` com `consultaAvulsa`, para a página aberta atualizar.
+    pub async fn consultar_agora(&self, app: &AppHandle) -> Result<AtualizacaoConsumo, String> {
+        let monitor = Arc::clone(&self.monitor)
             .try_lock_owned()
             .map_err(|_| MENSAGEM_OCUPADO.to_string())?;
         let operacao = self.nova_operacao("consulta");
+        bloquear(&self.compartilhado.situacao).consulta_avulsa = Some(operacao.clone());
+
+        let resultado = self.coletar_avulsa(monitor, &operacao).await;
+        // O resultado já foi aplicado ao estado antes de limpar a marca: quem abrir a página
+        // agora vê o valor novo, e quem estava na página recebe o evento logo abaixo.
+        self.compartilhado.encerrar_consulta_avulsa(&operacao);
+        // Sempre sai um evento de término, sucesso ou falha: quem saiu e voltou à página
+        // durante a consulta não pode ficar esperando um evento que nunca chega.
+        let _ = app.emit(EVENTO_CONSUMO, evento_fim_consulta_avulsa(&operacao, &resultado));
+        resultado
+    }
+
+    async fn coletar_avulsa(
+        &self,
+        mut monitor: OwnedMutexGuard<MonitorConsumo>,
+        operacao: &str,
+    ) -> Result<AtualizacaoConsumo, String> {
         let token = self.encerramento.child_token();
         let fonte = FonteConsumo::new(DISTRO_PADRAO);
 
@@ -394,7 +438,7 @@ impl EstadoApp {
         drop(monitor);
 
         Ok(self.compartilhado.aplicar(
-            &operacao,
+            operacao,
             &leitura,
             &registro.alertas,
             registro.proximo_recuo,
@@ -448,13 +492,22 @@ impl EstadoApp {
     }
 
     pub fn situacao(&self) -> SituacaoConsumoDto {
-        let situacao = bloquear(&self.compartilhado.situacao);
-        SituacaoConsumoDto {
-            versao_contrato: VERSAO_CONTRATO,
-            monitorando: situacao.operacao_ativa.is_some(),
-            operacao: situacao.operacao_ativa.clone(),
-            ultima: situacao.ultima.clone(),
-        }
+        self.compartilhado.situacao_dto()
+    }
+}
+
+/// Evento de término de uma consulta avulsa: `consultaAvulsa` com o resultado, ou
+/// `consultaAvulsaFalhou` com a mensagem. Função pura para ser testada sem Tauri.
+pub fn evento_fim_consulta_avulsa(
+    operacao: &str,
+    resultado: &Result<AtualizacaoConsumo, String>,
+) -> EventoConsumoDto {
+    match resultado {
+        Ok(atualizacao) => EventoConsumoDto::ConsultaAvulsa(Box::new(atualizacao.clone())),
+        Err(mensagem) => EventoConsumoDto::ConsultaAvulsaFalhou {
+            operacao: operacao.to_string(),
+            mensagem: mensagem.clone(),
+        },
     }
 }
 
@@ -494,9 +547,10 @@ async fn encaminhar_eventos(
 /// Consulta `colab usage` uma vez e registra o resultado no histórico e na sessão.
 #[tauri::command]
 pub async fn consumo_consultar(
+    app: AppHandle,
     estado: State<'_, EstadoApp>,
 ) -> Result<AtualizacaoConsumo, String> {
-    estado.consultar_agora().await
+    estado.consultar_agora(&app).await
 }
 
 #[tauri::command]
@@ -564,7 +618,10 @@ fn registro_historico_dto(registro: RegistroHistoricoConsumo) -> RegistroHistori
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::estado::SituacaoConsumo;
+    use central_core::ajustes::AjustesUsuario;
     use chrono::TimeZone;
+    use std::sync::Mutex;
 
     fn agora() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).single().expect("data válida")
@@ -786,5 +843,97 @@ mod testes {
         assert_eq!(validar_limite_historico(Some(5000)), Ok(5000));
         assert!(validar_limite_historico(Some(0)).is_err());
         assert!(validar_limite_historico(Some(5001)).is_err());
+    }
+
+    fn compartilhado_vazio() -> Compartilhado {
+        Compartilhado {
+            ajustes: Mutex::new(AjustesUsuario::default()),
+            situacao: Mutex::new(SituacaoConsumo::default()),
+        }
+    }
+
+    #[test]
+    fn situacao_mostra_consulta_avulsa_em_curso_sem_resultado() {
+        let compartilhado = compartilhado_vazio();
+        bloquear(&compartilhado.situacao).consulta_avulsa = Some("consulta-1-1".to_string());
+
+        let situacao = compartilhado.situacao_dto();
+
+        assert!(situacao.consultando);
+        assert!(!situacao.monitorando);
+        assert!(situacao.ultima.is_none());
+    }
+
+    #[test]
+    fn situacao_apos_o_termino_traz_o_resultado_da_consulta_avulsa() {
+        let compartilhado = compartilhado_vazio();
+        bloquear(&compartilhado.situacao).consulta_avulsa = Some("consulta-1-1".to_string());
+        let leitura = invalida(EstadoConsumo::AutenticacaoNecessaria, None);
+
+        // Mesma ordem de `consultar_agora`: aplica o resultado e só depois limpa a marca.
+        compartilhado.aplicar("consulta-1-1", &leitura, &[], None, &resumo_vazio(), false);
+        compartilhado.encerrar_consulta_avulsa("consulta-1-1");
+
+        let situacao = compartilhado.situacao_dto();
+        assert!(!situacao.consultando);
+        let ultima = situacao.ultima.expect("resultado guardado após o término");
+        assert_eq!(ultima.operacao, "consulta-1-1");
+        assert_eq!(ultima.estado_leitura, EstadoLeituraConsumo::LoginNecessario);
+    }
+
+    #[test]
+    fn encerrar_consulta_de_outra_operacao_nao_mexe_na_marca_atual() {
+        let compartilhado = compartilhado_vazio();
+        bloquear(&compartilhado.situacao).consulta_avulsa = Some("consulta-2-2".to_string());
+
+        compartilhado.encerrar_consulta_avulsa("consulta-1-1");
+
+        assert!(compartilhado.situacao_dto().consultando);
+    }
+
+    #[test]
+    fn fim_de_consulta_avulsa_com_falha_emite_evento_de_falha() {
+        let falha: Result<AtualizacaoConsumo, String> = Err(
+            "Não foi possível gravar o histórico de consumo: disco cheio.".to_string(),
+        );
+
+        let json = serde_json::to_value(evento_fim_consulta_avulsa("consulta-1-1", &falha))
+            .expect("serializa");
+
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "tipo": "consultaAvulsaFalhou",
+                "operacao": "consulta-1-1",
+                "mensagem": "Não foi possível gravar o histórico de consumo: disco cheio."
+            })
+        );
+    }
+
+    #[test]
+    fn fim_de_consulta_avulsa_com_sucesso_emite_consulta_avulsa() {
+        let leitura = valida(10.0, 2.0, 1, agora());
+        let resumo = resumo_vazio();
+        let ajustes = AlertasConsumo::default();
+        let atualizacao = montar_atualizacao(dados(&leitura, None, &resumo, &ajustes, false));
+
+        let json = serde_json::to_value(evento_fim_consulta_avulsa("consulta-1-1", &Ok(atualizacao)))
+            .expect("serializa");
+
+        assert_eq!(json["tipo"], "consultaAvulsa");
+    }
+
+    #[test]
+    fn evento_de_consulta_avulsa_usa_o_tipo_consulta_avulsa() {
+        let leitura = valida(10.0, 2.0, 1, agora());
+        let resumo = resumo_vazio();
+        let ajustes = AlertasConsumo::default();
+        let atualizacao = montar_atualizacao(dados(&leitura, None, &resumo, &ajustes, false));
+
+        let json = serde_json::to_value(EventoConsumoDto::ConsultaAvulsa(Box::new(atualizacao)))
+            .expect("serializa");
+
+        assert_eq!(json["tipo"], "consultaAvulsa");
+        assert_eq!(json["estadoLeitura"], "disponivel");
     }
 }

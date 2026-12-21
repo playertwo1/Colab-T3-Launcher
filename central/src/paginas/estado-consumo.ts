@@ -70,6 +70,8 @@ export function reduzirConsumo(estado: EstadoPaginaConsumo, acao: AcaoPaginaCons
         carregandoInicio: false,
         erro: null,
         monitorando: acao.situacao.monitorando,
+        // Consulta avulsa ainda em curso (a página foi aberta no meio): botões travados até o evento.
+        operacao: acao.situacao.consultando ? 'consultar' : estado.operacao,
         atualizacao: acao.situacao.ultima ?? estado.atualizacao,
         registros: acao.historico.registros,
         linhasCorrompidas: acao.historico.linhasCorrompidas,
@@ -105,6 +107,22 @@ function reduzirEvento(estado: EstadoPaginaConsumo, evento: EventoConsumo): Esta
   if (evento.tipo === 'atualizado') {
     // Só o monitoramento emite coletas, então receber uma significa que ele está ativo.
     return { ...estado, monitorando: true, atualizacao: evento };
+  }
+  if (evento.tipo === 'consultaAvulsaFalhou') {
+    // A consulta terminou sem resultado: libera os botões e mostra o erro com "Tentar de novo".
+    return {
+      ...estado,
+      operacao: estado.operacao === 'consultar' ? null : estado.operacao,
+      erro: { mensagem: evento.mensagem, tentar: 'consultar' },
+    };
+  }
+  if (evento.tipo === 'consultaAvulsa') {
+    // Fim da consulta avulsa, pela página aberta ou por uma que estava em curso ao reabrir.
+    return {
+      ...estado,
+      atualizacao: evento,
+      operacao: estado.operacao === 'consultar' ? null : estado.operacao,
+    };
   }
   if (evento.tipo === 'encerrado') {
     return { ...estado, monitorando: false };

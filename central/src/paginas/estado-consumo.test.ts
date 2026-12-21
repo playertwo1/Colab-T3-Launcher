@@ -44,8 +44,8 @@ const atualizacao: AtualizacaoConsumo = {
   proximaEsperaMs: null,
 };
 
-const situacaoParada = { versaoContrato: 1, monitorando: false, operacao: null, ultima: null };
-const historicoVazio = { versaoContrato: 1, registros: [], linhasCorrompidas: 0 };
+const situacaoParada = { versaoContrato: 1, monitorando: false, operacao: null, consultando: false, ultima: null };
+const historicoVazio = { versaoContrato: 1 as const, registros: [], linhasCorrompidas: 0 };
 
 function comEstado(parcial: Partial<EstadoPaginaConsumo>): EstadoPaginaConsumo {
   return { ...ESTADO_INICIAL_CONSUMO, carregandoInicio: false, ...parcial };
@@ -97,6 +97,76 @@ describe('estado da página Consumo', () => {
     expect(proximo.carregandoInicio).toBe(false);
   });
 
+  it('abrir com consulta avulsa em curso trava os botões como "Atualizando…"', () => {
+    const aberta = reduzirConsumo(ESTADO_INICIAL_CONSUMO, {
+      tipo: 'carregado',
+      situacao: { versaoContrato: 1, monitorando: false, operacao: null, consultando: true, ultima: null },
+      historico: historicoVazio,
+    });
+
+    expect(aberta.operacao).toBe('consultar');
+    expect(aberta.atualizacao).toBeNull();
+    expect(podeAtualizar(aberta)).toBe(false);
+    expect(podeAlternarMonitoramento(aberta)).toBe(false);
+  });
+
+  it('abrir depois do término mostra o último resultado, inclusive "Login necessário"', () => {
+    const login = { ...atualizacao, estadoLeitura: 'loginNecessario' as const, aviso: null };
+
+    const aberta = reduzirConsumo(ESTADO_INICIAL_CONSUMO, {
+      tipo: 'carregado',
+      situacao: { versaoContrato: 1, monitorando: false, operacao: null, consultando: false, ultima: login },
+      historico: historicoVazio,
+    });
+
+    expect(aberta.operacao).toBeNull();
+    expect(aberta.atualizacao?.estadoLeitura).toBe('loginNecessario');
+    expect(podeAtualizar(aberta)).toBe(true);
+  });
+
+  it('o fim de uma consulta avulsa por evento atualiza a tela e libera os botões', () => {
+    const emCurso = reduzirConsumo(comEstado({}), {
+      tipo: 'carregado',
+      situacao: { versaoContrato: 1, monitorando: false, operacao: null, consultando: true, ultima: null },
+      historico: historicoVazio,
+    });
+
+    const terminada = reduzirConsumo(emCurso, {
+      tipo: 'evento',
+      evento: { ...atualizacao, tipo: 'consultaAvulsa' },
+    });
+
+    expect(terminada.atualizacao?.leitura.saldo).toBe(98.6);
+    expect(terminada.operacao).toBeNull();
+    expect(podeAtualizar(terminada)).toBe(true);
+    expect(terminada.monitorando).toBe(false);
+  });
+
+  it('abrir com consulta em curso e depois o evento de falha libera os botões e mostra o erro', () => {
+    const aberta = reduzirConsumo(ESTADO_INICIAL_CONSUMO, {
+      tipo: 'carregado',
+      situacao: { versaoContrato: 1, monitorando: false, operacao: null, consultando: true, ultima: null },
+      historico: historicoVazio,
+    });
+    expect(podeAtualizar(aberta)).toBe(false);
+
+    const falhou = reduzirConsumo(aberta, {
+      tipo: 'evento',
+      evento: {
+        tipo: 'consultaAvulsaFalhou',
+        operacao: 'consulta-1-1',
+        mensagem: 'Não foi possível gravar o histórico de consumo: disco cheio.',
+      },
+    });
+
+    expect(falhou.operacao).toBeNull();
+    expect(falhou.erro).toEqual({
+      mensagem: 'Não foi possível gravar o histórico de consumo: disco cheio.',
+      tentar: 'consultar',
+    });
+    expect(podeAtualizar(falhou)).toBe(true);
+  });
+
   it('nova operação limpa o erro anterior; terminar libera os botões', () => {
     const comErro = comEstado({ erro: { mensagem: 'x', tentar: 'iniciar' } });
 
@@ -111,7 +181,7 @@ describe('estado da página Consumo', () => {
   it('carregado preenche histórico e monitoramento; sem última coleta mantém a anterior', () => {
     const proximo = reduzirConsumo(comEstado({ atualizacao }), {
       tipo: 'carregado',
-      situacao: { versaoContrato: 1, monitorando: true, operacao: 'monitor-1-1', ultima: null },
+      situacao: { versaoContrato: 1, monitorando: true, operacao: 'monitor-1-1', consultando: false, ultima: null },
       historico: { versaoContrato: 1, registros: [], linhasCorrompidas: 2 },
     });
 

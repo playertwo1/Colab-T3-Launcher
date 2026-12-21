@@ -91,6 +91,8 @@ export interface SituacaoConsumo {
   versaoContrato: 1;
   monitorando: boolean;
   operacao: string | null;
+  /** Há uma consulta avulsa em andamento (vem de `consumo_situacao`, mesmo após trocar de página). */
+  consultando: boolean;
   ultima: AtualizacaoConsumo | null;
 }
 
@@ -109,9 +111,11 @@ export interface HistoricoConsumo {
   linhasCorrompidas: number;
 }
 
-/** Evento de `consumo://evento`. `tipo` diz qual dos três formatos chegou. */
+/** Evento de `consumo://evento`. `tipo` diz qual dos formatos chegou. */
 export type EventoConsumo =
   | (AtualizacaoConsumo & { tipo: 'atualizado' })
+  | (AtualizacaoConsumo & { tipo: 'consultaAvulsa' })
+  | { tipo: 'consultaAvulsaFalhou'; operacao: string; mensagem: string }
   | { tipo: 'falhaRegistro'; operacao: string; mensagem: string }
   | { tipo: 'encerrado'; operacao: string };
 
@@ -198,6 +202,7 @@ export function lerSituacaoConsumo(valor: unknown): SituacaoConsumo {
     versaoContrato: 1,
     monitorando: lerBooleano(registro, 'monitorando', 'resposta'),
     operacao: lerTextoOuNulo(registro, 'operacao', 'resposta'),
+    consultando: lerBooleano(registro, 'consultando', 'resposta'),
     ultima: ultima === null ? null : lerAtualizacaoConsumo(ultima, 'resposta.ultima'),
   };
 }
@@ -231,12 +236,22 @@ export function lerEventoConsumo(valor: unknown): EventoConsumo {
   const registro = lerRegistro(valor, 'evento');
   const tipo = lerOpcao(
     lerCampo(registro, 'tipo', 'evento'),
-    ['atualizado', 'falhaRegistro', 'encerrado'] as const,
+    ['atualizado', 'consultaAvulsa', 'consultaAvulsaFalhou', 'falhaRegistro', 'encerrado'] as const,
     'evento.tipo',
     'tipo de evento',
   );
   if (tipo === 'atualizado') {
     return { ...lerAtualizacaoConsumo(registro, 'evento'), tipo };
+  }
+  if (tipo === 'consultaAvulsa') {
+    return { ...lerAtualizacaoConsumo(registro, 'evento'), tipo };
+  }
+  if (tipo === 'consultaAvulsaFalhou') {
+    return {
+      tipo,
+      operacao: lerTexto(registro, 'operacao', 'evento'),
+      mensagem: lerTexto(registro, 'mensagem', 'evento'),
+    };
   }
   if (tipo === 'falhaRegistro') {
     return {

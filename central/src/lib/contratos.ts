@@ -56,3 +56,20 @@ export function lerConsultaDiagnostico(valor: unknown): ConsultaDiagnostico {
     itens: itens.map((item: unknown, indice: number) => lerVerificacao(item, `itens[${indice}]`)),
   };
 }
+
+/** Resposta de `diagnostico_exportar` quando o arquivo foi gravado. Cancelar não chega aqui (é `null`). */
+export interface ExportacaoDiagnostico {
+  versaoContrato: 1;
+  /** Só o nome do arquivo; o caminho completo fica no diálogo do Rust. */
+  nomeArquivo: string;
+}
+
+/** Valida a resposta de `diagnostico_exportar` (o `null` de cancelamento é tratado por quem chama). */
+export function lerExportacaoDiagnostico(valor: unknown): ExportacaoDiagnostico {
+  const raiz = lerRegistro(valor, 'resposta');
+  lerVersaoContrato(raiz, 'resposta');
+  return {
+    versaoContrato: 1,
+    nomeArquivo: lerTexto(raiz, 'nomeArquivo', 'resposta'),
+  };
+}
