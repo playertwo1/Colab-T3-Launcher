@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { podeExportarDiagnostico, rotuloExportarDiagnostico, textoExportado } from './estado-diagnostico';
+import {
+  podeExportarDiagnostico,
+  ROTULO_VERIFICAR_DE_NOVO,
+  rotuloExportarDiagnostico,
+  TEXTO_DEPOIS_DE_CORRIGIR,
+  textoExportado,
+} from './estado-diagnostico';
 
 describe('estado do botão Exportar diagnóstico', () => {
   it('fica desabilitado sem verificação concluída', () => {
@@ -23,5 +29,12 @@ describe('estado do botão Exportar diagnóstico', () => {
     expect(textoExportado('diagnostico-central-colab-20261220-174500.txt')).toBe(
       'Diagnóstico exportado com sucesso: diagnostico-central-colab-20261220-174500.txt.',
     );
+  });
+});
+
+describe('rótulo da nova verificação', () => {
+  it('é o mesmo na falha da consulta e no resultado, e a nota diz o que fazer depois de corrigir', () => {
+    expect(ROTULO_VERIFICAR_DE_NOVO).toBe('Verificar de novo');
+    expect(TEXTO_DEPOIS_DE_CORRIGIR).toBe('Depois de corrigir um item, use Verificar de novo.');
   });
 });

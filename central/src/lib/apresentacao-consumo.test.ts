@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { AtualizacaoConsumo, RegistroHistoricoConsumo } from './contratos-consumo';
-import { itensConsumo, pontosSaldo, resumoSaldo, TEXTO_DESCONHECIDO } from './apresentacao-consumo';
+import type { AtualizacaoConsumo, RegistroHistoricoConsumo, SituacaoConsumo } from './contratos-consumo';
+import {
+  itensConsumo,
+  linhaSaldoDialogo,
+  orientacaoLogin,
+  pontosSaldo,
+  resumoParaDecisao,
+  resumoSaldo,
+  TEXTO_DESCONHECIDO,
+} from './apresentacao-consumo';
 
 const base: AtualizacaoConsumo = {
   versaoContrato: 1,
@@ -141,5 +149,59 @@ describe('pontosSaldo e resumoSaldo', () => {
     );
 
     expect(texto).toMatch(/^2 leituras de saldo\. Último saldo: 1\.234,50 UC, em /);
+  });
+});
+
+describe('resumoParaDecisao (saldo e taxa perto de Iniciar e Parar)', () => {
+  const lida = Date.parse(base.leitura.lidaEmUtc);
+  const situacao = (ultima: AtualizacaoConsumo | null): SituacaoConsumo => ({
+    versaoContrato: 1,
+    monitorando: false,
+    operacao: null,
+    consultando: false,
+    ultima,
+  });
+
+  it('sem leitura guardada: tudo "Desconhecido" e nenhuma linha no diálogo', () => {
+    for (const entrada of [null, situacao(null)]) {
+      const resumo = resumoParaDecisao(entrada, lida);
+      expect(resumo).toMatchObject({ saldo: 'Desconhecido', taxa: 'Desconhecido', conhecido: false });
+      expect(resumo.idade).toBe('Nenhuma leitura registrada');
+      expect(linhaSaldoDialogo(resumo)).toBeNull();
+    }
+  });
+
+  it('com leitura válida mostra saldo, taxa e a idade dela', () => {
+    const resumo = resumoParaDecisao(situacao(base), lida + 5 * 60_000 + 3000);
+    expect(resumo).toMatchObject({ saldo: '98,60 UC', taxa: '4,20 UC/h', idade: 'Lida há 5 min', conhecido: true, aviso: null });
+  });
+
+  it('login necessário usa a última leitura válida, com a idade dela, e avisa', () => {
+    const login: AtualizacaoConsumo = {
+      ...base,
+      estadoLeitura: 'loginNecessario',
+      leitura: { ...base.leitura, estado: 'autenticacaoNecessaria', valida: false, saldo: null, taxaHoraria: null, atribuicoesAtivas: null, lidaEmUtc: new Date(lida + 3_600_000).toISOString() },
+    };
+    const resumo = resumoParaDecisao(situacao(login), lida + 2 * 3_600_000);
+    expect(resumo.saldo).toBe('98,60 UC');
+    expect(resumo.idade).toBe('Lida há 2 h');
+    expect(resumo.aviso).toContain('pediu login');
+  });
+
+  it('a linha do diálogo cita saldo e idade', () => {
+    const resumo = resumoParaDecisao(situacao(base), lida + 90_000);
+    expect(linhaSaldoDialogo(resumo)).toBe('Saldo da última leitura: 98,60 UC (há 1 min). Pode ter mudado desde então.');
+  });
+});
+
+describe('orientacaoLogin', () => {
+  it('aparece para o estado "Login necessário" e para a mensagem do Rust', () => {
+    expect(orientacaoLogin('loginNecessario', null)).toContain('terminal do Ubuntu');
+    expect(orientacaoLogin(null, 'Login necessário no Colab para consultar o consumo. Autentique a CLI no Ubuntu.')).toContain('terminal do Ubuntu');
+  });
+
+  it('não aparece em outros erros nem em leitura disponível', () => {
+    expect(orientacaoLogin('disponivel', null)).toBeNull();
+    expect(orientacaoLogin(null, 'Consumo indisponível no momento.')).toBeNull();
   });
 });

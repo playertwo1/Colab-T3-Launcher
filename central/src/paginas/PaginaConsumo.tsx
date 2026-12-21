@@ -5,7 +5,7 @@ import { Aviso } from '../components/Aviso';
 import { EstadoIndicador } from '../components/EstadoIndicador';
 import { GraficoSaldoConsumo } from '../components/GraficoSaldoConsumo';
 import { Botao } from '../components/ui/button';
-import { itensConsumo, pontosSaldo, resumoSaldo } from '../lib/apresentacao-consumo';
+import { itensConsumo, orientacaoLogin, pontosSaldo, resumoSaldo } from '../lib/apresentacao-consumo';
 import { consultarConsumo, historicoConsumo, iniciarMonitoramento, ouvirEventosConsumo, pararMonitoramento } from '../lib/consumo';
 import type { EventoConsumo } from '../lib/contratos-consumo';
 import type { EstadoItem } from '../lib/contratos';
@@ -203,6 +203,7 @@ export function PaginaConsumo() {
             {erro.tentar === 'inicio' ? 'Não foi possível carregar o consumo.' : 'Não foi possível concluir a ação no consumo.'}
           </p>
           <p className="text-sm text-texto-suave">{erro.mensagem}</p>
+          {orientacaoLogin(null, erro.mensagem) && <p className="text-sm">{orientacaoLogin(null, erro.mensagem)}</p>}
           <Botao variante="fantasma" disabled={ocupado} onClick={() => tentarNovamente(erro.tentar)}>
             Tentar de novo
           </Botao>
@@ -212,6 +213,9 @@ export function PaginaConsumo() {
       {!estado.carregandoInicio && (
         <>
           {estado.atualizacao?.aviso && <Aviso nivel="atencao">{estado.atualizacao.aviso.texto}</Aviso>}
+          {orientacaoLogin(estado.atualizacao?.estadoLeitura ?? null, null) && !erro && (
+            <Aviso nivel="info">{orientacaoLogin(estado.atualizacao?.estadoLeitura ?? null, null)}</Aviso>
+          )}
           {estado.aviso && <Aviso nivel="atencao">{estado.aviso}</Aviso>}
 
           <div className="space-y-3">

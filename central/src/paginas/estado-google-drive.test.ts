@@ -7,6 +7,7 @@ import {
   ESTADO_INICIAL_DRIVE,
   escolherPastaERelerDrive,
   motivoSemRaiz,
+  oferecerEscolherPasta,
   origemRaiz,
   podeEmitirSonda,
   podeVerificarSonda,
@@ -269,5 +270,20 @@ describe('ações que chamam os comandos', () => {
     if (resultado.tipo === 'releituraFalhou') {
       expect(resultado.escolha.raizSalva).toBe('D:\\Meu Drive');
     }
+  });
+});
+
+describe('oferecerEscolherPasta', () => {
+  const erro = (tipo: 'procurar' | 'escolher') => ({ mensagem: 'Pasta do Google Drive não encontrada.', acao: { tipo } as const });
+
+  it('erro sem pasta Meu Drive legível oferece "Escolher pasta manualmente"', () => {
+    expect(oferecerEscolherPasta(comEstado({ situacao: null, erro: erro('procurar') }))).toBe(true);
+    expect(oferecerEscolherPasta(comEstado({ situacao: situacaoSemRaiz, erro: erro('procurar') }))).toBe(true);
+  });
+
+  it('não oferece sem erro, com pasta legível ou quando a própria escolha falhou', () => {
+    expect(oferecerEscolherPasta(comEstado({ situacao: null, erro: null }))).toBe(false);
+    expect(oferecerEscolherPasta(comEstado({ situacao: situacaoComRaiz, erro: erro('procurar') }))).toBe(false);
+    expect(oferecerEscolherPasta(comEstado({ situacao: situacaoSemRaiz, erro: erro('escolher') }))).toBe(false);
   });
 });

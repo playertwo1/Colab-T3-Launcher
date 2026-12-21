@@ -21,6 +21,7 @@ import {
   motivoSemRaiz,
   detalheRaizDrive,
   ocupadoDrive,
+  oferecerEscolherPasta,
   podeAbrirPasta,
   podeEmitirSonda,
   podeVerificarSonda,
@@ -163,6 +164,14 @@ export function PaginaGoogleDrive() {
           mensagem={erro.mensagem}
           ocupado={ocupado}
           onTentar={() => void executar(erro.acao)}
+          acaoExtra={
+            oferecerEscolherPasta(estado) && (
+              <Botao variante="fantasma" disabled={ocupado} onClick={() => void executar({ tipo: 'escolher' })}>
+                <FolderSearch aria-hidden="true" className="size-4" />
+                Escolher pasta manualmente
+              </Botao>
+            )
+          }
         />
       )}
 

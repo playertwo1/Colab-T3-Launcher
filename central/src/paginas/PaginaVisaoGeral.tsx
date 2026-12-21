@@ -11,7 +11,8 @@ import { consultarMidia, consultarOpenCode } from '../lib/vm';
 import { useNavegacao } from '../estado/navegacao';
 import { procurarSituacaoDrive } from './estado-google-drive';
 import {
-  falhasDeLeitura,
+  falhasPorCartao,
+  introFalhasCartoes,
   leituraFalhou,
   leituraLida,
   LEITURAS_PENDENTES,
@@ -67,7 +68,7 @@ export function PaginaVisaoGeral() {
   }, [atualizar]);
 
   const itens = montarItensVisaoGeral(leituras);
-  const falhas = falhasDeLeitura(leituras);
+  const falhas = falhasPorCartao(leituras);
   const carregando = Object.values(leituras).some((leitura) => leitura.tipo === 'pendente');
 
   return (
@@ -83,7 +84,8 @@ export function PaginaVisaoGeral() {
       {falhas.length > 0 && (
         <ErroAcao
           titulo="Algumas informações não puderam ser lidas."
-          mensagem={falhas.join(' ')}
+          mensagem={introFalhasCartoes(falhas.length)}
+          itens={falhas}
           ocupado={carregando}
           onTentar={atualizar}
         />

@@ -61,3 +61,32 @@ export function formatarBytesPtBr(bytes: number): string {
   }
   return `${sinal}${formatarInteiroPtBr(absoluto)} bytes`;
 }
+
+/** Idade de uma leitura: `há menos de 1 min`, `há 5 min`, `há 2 h 5 min`, `há 3 d`. Instante no futuro conta como agora. */
+export function formatarIdadePtBr(decorridoMs: number): string {
+  const minutos = Math.floor(Math.max(0, decorridoMs) / 60_000);
+  if (minutos < 1) {
+    return 'há menos de 1 min';
+  }
+  if (minutos < 60) {
+    return `há ${minutos} min`;
+  }
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) {
+    const resto = minutos % 60;
+    return resto === 0 ? `há ${horas} h` : `há ${horas} h ${resto} min`;
+  }
+  return `há ${Math.floor(horas / 24)} d`;
+}
+
+/** Tempo decorrido como relógio: `00:07`, `12:30`, `1:02:03` (a partir de uma hora). */
+export function formatarDuracaoRelogio(decorridoMs: number): string {
+  const total = Math.floor(Math.max(0, decorridoMs) / 1000);
+  const segundos = total % 60;
+  const minutos = Math.floor(total / 60) % 60;
+  const horas = Math.floor(total / 3600);
+  const doisDigitos = (valor: number): string => String(valor).padStart(2, '0');
+  return horas > 0
+    ? `${horas}:${doisDigitos(minutos)}:${doisDigitos(segundos)}`
+    : `${doisDigitos(minutos)}:${doisDigitos(segundos)}`;
+}

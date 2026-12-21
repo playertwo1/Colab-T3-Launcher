@@ -1,17 +1,24 @@
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { iniciarVm, pararVm, cancelarEsperaVm, situacaoVm } from '../lib/controle-vm';
-import type { PerfilVm, SituacaoControleVm } from '../lib/contratos-controle-vm';
+import type { PerfilVm, SituacaoControleVm, StatusVm } from '../lib/contratos-controle-vm';
 import {
+  blocoEspera,
   comandoAposConfirmar,
   ESTADO_INICIAL_COMPATIBILIDADE,
   instrucaoIniciar,
   instrucaoParar,
+  motivoControlesDesligados,
   podeCancelarEspera,
   podeIniciar,
   podeParar,
   reduzirCompatibilidade,
+  resumoApresentado,
+  situacaoPerfis,
+  statusEhAnterior,
+  TEXTO_VM_JA_LIGADA,
   textoDialogoIniciar,
+  vmJaLigada,
   type EstadoCompatibilidade,
 } from './estado-compatibilidade';
 
@@ -199,3 +206,168 @@ describe('perfil, operação e restauração', () => {
 function ocupadaLocal(estado: EstadoCompatibilidade): boolean {
   return estado.operacaoVm !== null;
 }
+
+const statusPronta: StatusVm = {
+  estado: 'pronta',
+  estadoTexto: 'Pronta para uso',
+  gpuTexto: 'GPU L4 disponível',
+  vramTexto: '22 GB',
+  ollamaTexto: 'Ollama respondendo',
+  perfil: 'Perfil 1',
+  fase: null,
+  nivel: 'ok',
+};
+const operacaoReserva = { idOperacao: 'op-1', tipo: 'iniciar' as const, perfil: 2, cancelamentoSolicitado: false };
+
+describe('diálogo de iniciar com saldo e VM já ligada', () => {
+  it('com saldo da última leitura, o diálogo mostra a linha com a idade', () => {
+    const linha = 'Saldo da última leitura: 98,60 UC (há 5 min). Pode ter mudado desde então.';
+    expect(textoDialogoIniciar(perfis[0]!, { linhaSaldo: linha }).mensagem).toContain(linha);
+  });
+
+  it('sem leitura de saldo não há linha de saldo nem número inventado', () => {
+    const mensagem = textoDialogoIniciar(perfis[0]!, { linhaSaldo: null }).mensagem;
+    expect(mensagem).not.toContain('Saldo da última leitura');
+    expect(mensagem).toContain('consome unidades de computação');
+  });
+
+  it('status pronta ou iniciando avisa que Iniciar reaproveita a VM; parada ou desconhecido não avisa', () => {
+    expect(vmJaLigada(pronto({ status: statusPronta }))).toBe(true);
+    expect(vmJaLigada(pronto({ status: { ...statusPronta, estado: 'iniciando' } }))).toBe(true);
+    for (const estadoSessao of ['parada', 'desconhecido', 'naoRegistrada'] as const) {
+      expect(vmJaLigada(pronto({ status: { ...statusPronta, estado: estadoSessao } }))).toBe(false);
+    }
+    expect(vmJaLigada(pronto())).toBe(false);
+    const com = textoDialogoIniciar(perfis[0]!, { vmJaLigada: true }).mensagem;
+    expect(com).toContain(TEXTO_VM_JA_LIGADA);
+    expect(TEXTO_VM_JA_LIGADA).toBe(
+      'Já há uma VM desta instalação ligada. Iniciar reaproveita essa VM em vez de criar outra; a GPU alocada não muda.',
+    );
+    expect(textoDialogoIniciar(perfis[0]!, { vmJaLigada: false }).mensagem).not.toContain('Já há uma VM');
+  });
+
+  it('o aviso não bloqueia o botão Iniciar', () => {
+    expect(podeIniciar(pronto({ status: statusPronta }))).toBe(true);
+  });
+});
+
+describe('leitura anterior durante a operação', () => {
+  it('sem operação, o resumo mantém o nível e o texto lidos', () => {
+    const estado = pronto({ status: statusPronta });
+    expect(statusEhAnterior(estado)).toBe(false);
+    expect(resumoApresentado(estado)).toEqual({ rotulo: 'VM pronta (Perfil 1)', nivel: 'ok', anterior: false });
+  });
+
+  it('durante a reserva (ou a chamada de iniciar) o resumo vira neutro e "Leitura anterior à operação"', () => {
+    for (const parcial of [{ operacaoVm: operacaoReserva }, { operacao: { tipo: 'iniciar' as const } }, { operacao: { tipo: 'parar' as const } }]) {
+      const estado = pronto({ status: statusPronta, ...parcial });
+      expect(statusEhAnterior(estado)).toBe(true);
+      expect(resumoApresentado(estado)).toEqual({
+        rotulo: 'Leitura anterior à operação: VM pronta (Perfil 1)',
+        nivel: 'desconhecido',
+        anterior: true,
+      });
+    }
+  });
+
+  it('ler a situação ao abrir não marca nada como anterior', () => {
+    expect(statusEhAnterior(pronto({ operacao: { tipo: 'situacao' } }))).toBe(false);
+  });
+
+  it('terminado o início e relido o status, volta ao resumo atual', () => {
+    let estado = pronto({ status: statusPronta });
+    estado = reduzirCompatibilidade(estado, { tipo: 'evento', evento: { tipo: 'iniciada', idOperacao: 'op-1', operacao: 'iniciar', perfil: 2 } });
+    expect(statusEhAnterior(estado)).toBe(true);
+    estado = reduzirCompatibilidade(estado, {
+      tipo: 'evento',
+      evento: { tipo: 'terminou', idOperacao: 'op-1', operacao: 'iniciar', resultado: 'sucesso', fase: 'Pronta', aviso: null, bloqueio: null, status: statusPronta },
+    } as never);
+    expect(statusEhAnterior(estado)).toBe(false);
+  });
+});
+
+describe('perfis em erro', () => {
+  it('perfis ainda não lidos, com a leitura em curso: "lendo"', () => {
+    expect(situacaoPerfis(ESTADO_INICIAL_COMPATIBILIDADE)).toBe('lendo');
+    expect(situacaoPerfis({ ...ESTADO_INICIAL_COMPATIBILIDADE, operacao: { tipo: 'situacao' } })).toBe('lendo');
+    expect(motivoControlesDesligados(ESTADO_INICIAL_COMPATIBILIDADE)).toBeNull();
+  });
+
+  it('a leitura falhou: o estado vira "falhou" e explica por que os botões estão desligados', () => {
+    const estado = reduzirCompatibilidade(ESTADO_INICIAL_COMPATIBILIDADE, {
+      tipo: 'erro',
+      erro: { mensagem: 'Não foi possível ler a situação da VM.', intencao: { tipo: 'situacao' } },
+    });
+    expect(situacaoPerfis(estado)).toBe('falhou');
+    expect(motivoControlesDesligados(estado)).toContain('Iniciar, Parar e Atualizar estado ficam desligados');
+    expect(podeIniciar(estado)).toBe(false);
+  });
+
+  it('com perfis lidos, "prontos"; com a lista vazia do Rust e sem erro, "vazio"', () => {
+    expect(situacaoPerfis(pronto())).toBe('prontos');
+    expect(situacaoPerfis({ ...pronto(), perfis: [] })).toBe('vazio');
+  });
+});
+
+describe('bloco da espera longa', () => {
+  const emReserva = pronto({ operacaoVm: operacaoReserva });
+
+  it('não existe sem reserva em andamento nem durante parada', () => {
+    expect(blocoEspera(pronto(), null, 0)).toBeNull();
+    expect(blocoEspera(pronto({ operacaoVm: { ...operacaoReserva, tipo: 'parar' } }), 0, 0)).toBeNull();
+  });
+
+  it('mostra o perfil pelo rótulo do catálogo, o tempo em mm:ss e o cancelamento disponível', () => {
+    const bloco = blocoEspera(emReserva, 1_000_000, 1_000_000 + 125_000);
+    expect(bloco).toEqual({
+      perfil: '2. Perfil 2',
+      tempo: '02:05',
+      desdeAbertura: false,
+      podeCancelar: true,
+      cancelamentoSolicitado: false,
+    });
+  });
+
+  it('sem início anotado não inventa tempo; perfil fora do catálogo vira "Perfil desconhecido"', () => {
+    const bloco = blocoEspera(pronto({ operacaoVm: { ...operacaoReserva, perfil: 99 } }), null, 5000);
+    expect(bloco).toMatchObject({ perfil: 'Perfil desconhecido', tempo: null });
+  });
+
+  it('depois de pedir o cancelamento o botão fecha e o texto muda', () => {
+    const bloco = blocoEspera(pronto({ operacaoVm: { ...operacaoReserva, cancelamentoSolicitado: true } }), 0, 1000);
+    expect(bloco).toMatchObject({ podeCancelar: false, cancelamentoSolicitado: true });
+  });
+
+  it('operação restaurada ao abrir a página avisa que o tempo conta desde a abertura', () => {
+    let estado = reduzirCompatibilidade(ESTADO_INICIAL_COMPATIBILIDADE, {
+      tipo: 'situacaoLida',
+      situacao: { ...situacaoLivre, operacao: operacaoReserva },
+    });
+    estado = reduzirCompatibilidade(estado, { tipo: 'perfisLidos', perfis });
+    expect(blocoEspera(estado, 0, 61_000)).toMatchObject({ desdeAbertura: true, tempo: '01:01' });
+  });
+});
+
+describe('aviso de uma operação anterior', () => {
+  it('iniciar uma nova operação limpa o aviso da anterior; ler o estado não limpa', () => {
+    const comAviso = pronto({ aviso: { nivel: 'ok', texto: 'Início simulado concluído.' } });
+    expect(reduzirCompatibilidade(comAviso, { tipo: 'iniciou', intencao: { tipo: 'iniciar' } }).aviso).toBeNull();
+    expect(reduzirCompatibilidade(comAviso, { tipo: 'iniciou', intencao: { tipo: 'parar' } }).aviso).toBeNull();
+    expect(reduzirCompatibilidade(comAviso, { tipo: 'iniciou', intencao: { tipo: 'status' } }).aviso).not.toBeNull();
+  });
+});
+
+describe('resumo da abertura depois da operação', () => {
+  it('terminada a operação (ou relido o status), o resumo antigo sai da tela', () => {
+    const emOperacao = pronto({ status: statusPronta, operacaoVm: operacaoReserva });
+    expect(resumoApresentado(emOperacao)?.anterior).toBe(true);
+    const terminou = reduzirCompatibilidade(emOperacao, {
+      tipo: 'evento',
+      evento: { tipo: 'terminou', idOperacao: 'op-1', operacao: 'iniciar', resultado: 'cancelada', fase: 'Espera cancelada', aviso: null, bloqueio: null, status: null },
+    } as never);
+    expect(terminou.operacaoVm).toBeNull();
+    expect(resumoApresentado(terminou)).toBeNull();
+    // Launcher e demais dados da situação continuam valendo.
+    expect(podeIniciar(terminou)).toBe(true);
+  });
+});

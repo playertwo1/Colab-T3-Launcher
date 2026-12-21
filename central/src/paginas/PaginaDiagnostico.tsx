@@ -7,7 +7,9 @@ import { consultarDiagnostico, exportarDiagnostico } from '../lib/diagnostico';
 import type { ConsultaDiagnostico, VerificacaoDiagnostico } from '../lib/contratos';
 import {
   podeExportarDiagnostico,
+  ROTULO_VERIFICAR_DE_NOVO,
   rotuloExportarDiagnostico,
+  TEXTO_DEPOIS_DE_CORRIGIR,
   textoExportado,
   type SituacaoExportacao,
 } from './estado-diagnostico';
@@ -164,7 +166,8 @@ export function PaginaDiagnostico() {
           <p className="font-medium text-erro">Não foi possível concluir o diagnóstico.</p>
           <p className="text-sm text-texto-suave">{situacao.mensagem}</p>
           <Botao variante="fantasma" onClick={() => void consultar()}>
-            Tentar de novo
+            <RefreshCw aria-hidden="true" className="size-4" />
+            {ROTULO_VERIFICAR_DE_NOVO}
           </Botao>
         </div>
       )}
@@ -177,7 +180,7 @@ export function PaginaDiagnostico() {
             </p>
             <Botao variante="fantasma" onClick={() => void consultar()}>
               <RefreshCw aria-hidden="true" className="size-4" />
-              Verificar de novo
+              {ROTULO_VERIFICAR_DE_NOVO}
             </Botao>
           </div>
           <ul className="space-y-3" aria-label="Itens verificados">
@@ -185,6 +188,9 @@ export function PaginaDiagnostico() {
               <ItemDiagnostico key={item.id} item={item} />
             ))}
           </ul>
+          {situacao.consulta.itens.some((item) => item.estado !== 'ok') && (
+            <p className="text-sm text-texto-suave">{TEXTO_DEPOIS_DE_CORRIGIR}</p>
+          )}
         </>
       )}
     </section>

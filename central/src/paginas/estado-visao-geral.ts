@@ -285,3 +285,15 @@ export function leituraLida<F extends FonteVisaoGeral>(fonte: F, valor: ValorFon
 export function leituraFalhou(fonte: FonteVisaoGeral, mensagem: string): AcaoVisaoGeral {
   return { tipo: 'leitura', fonte, leitura: { tipo: 'falhou', mensagem } } as AcaoVisaoGeral;
 }
+
+/** Uma falha por cartão, com o nome do cartão na frente: `Consumo de unidades: Login necessário…`. */
+export function falhasPorCartao(leituras: LeiturasVisaoGeral): string[] {
+  return (Object.keys(leituras) as FonteVisaoGeral[]).flatMap((fonte) => {
+    const leitura = leituras[fonte];
+    return leitura.tipo === 'falhou' ? [`${TITULOS[fonte]}: ${leitura.mensagem}`] : [];
+  });
+}
+
+export function introFalhasCartoes(total: number): string {
+  return total === 1 ? 'Um cartão não foi lido:' : `${total} cartões não foram lidos:`;
+}

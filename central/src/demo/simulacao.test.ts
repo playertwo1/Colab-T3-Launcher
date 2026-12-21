@@ -191,7 +191,7 @@ describe('cenários do modo de demonstração', () => {
   it('erros: a consulta de consumo pede login e o Drive informa a pasta ausente', async () => {
     const sim = simulacaoSemTempo('erros');
     await expect(sim.responder('consumo_consultar')).rejects.toBe(
-      'Login necessário no Colab. Entre na conta pelo navegador e tente de novo.',
+      'Login necessário no Colab para consultar o consumo. Autentique a CLI no Ubuntu.',
     );
     await expect(sim.responder('drive_procurar')).rejects.toMatchObject({ codigo: 'raizNaoConfigurada' });
   });

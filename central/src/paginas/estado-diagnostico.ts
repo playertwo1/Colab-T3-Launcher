@@ -18,3 +18,8 @@ export function rotuloExportarDiagnostico(exportando: boolean): string {
 export function textoExportado(nomeArquivo: string): string {
   return `Diagnóstico exportado com sucesso: ${nomeArquivo}.`;
 }
+
+/** Mesmo rótulo na falha da consulta e no resultado: a ação é a mesma nos dois estados. */
+export const ROTULO_VERIFICAR_DE_NOVO = 'Verificar de novo';
+
+export const TEXTO_DEPOIS_DE_CORRIGIR = 'Depois de corrigir um item, use Verificar de novo.';

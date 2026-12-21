@@ -2,8 +2,9 @@
 // Iniciar e parar SEMPRE passam pelo diálogo de confirmação; o comando só sai com `confirmado: true`.
 // O perfil escolhido nunca muda sozinho: só a pessoa troca a seleção.
 
+import type { EstadoItem } from '../lib/contratos';
 import type { AvisoVm, CancelamentoVm, OperacaoVm, PerfilVm, ResultadoPararVm, ResultadoStatusVm, SituacaoControleVm, StatusVm, EventoVm, OperacaoIniciada } from '../lib/contratos-controle-vm';
-import { formatarInteiroPtBr } from '../lib/formatacao';
+import { formatarDuracaoRelogio, formatarInteiroPtBr } from '../lib/formatacao';
 
 export const TEXTO_NOTA_COMPATIBILIDADE =
   'Escolha o perfil manualmente antes de iniciar. O aplicativo nunca troca o perfil selecionado por conta própria.';
@@ -11,6 +12,9 @@ export const TEXTO_INICIAR_CONSUMO =
   'Atenção: uma VM ativa consome unidades de computação do Google Colab enquanto estiver ligada.';
 export const TEXTO_MENSAGEM_PARAR =
   'Deseja encerrar a sessão registrada no Colab e confirmar a parada?\n\nSomente a sessão deste lançador será encerrada.';
+export const TEXTO_VM_JA_LIGADA =
+  'Já há uma VM desta instalação ligada. Iniciar reaproveita essa VM em vez de criar outra; a GPU alocada não muda.';
+export const TEXTO_LEITURA_ANTERIOR = 'Leitura anterior à operação';
 export const MENSAGEM_EVENTO_VM = 'Um evento da VM chegou fora do formato esperado e foi ignorado.';
 
 /** Intenção que a página pode tentar de novo. Iniciar e parar voltam a abrir a confirmação. */
@@ -46,6 +50,8 @@ export interface EstadoCompatibilidade {
   aviso: AvisoVm | null;
   erro: ErroCompat | null;
   dialogo: DialogoCompat | null;
+  /** Operação que já estava em andamento quando a página abriu (o início dela não é conhecido). */
+  operacaoRestaurada: string | null;
   /** Último término recebido por evento: impede que a resposta tardia de `vm_iniciar` reabra a operação. */
   ultimoTerminou: string | null;
 }
@@ -62,6 +68,7 @@ export const ESTADO_INICIAL_COMPATIBILIDADE: EstadoCompatibilidade = {
   aviso: null,
   erro: null,
   dialogo: null,
+  operacaoRestaurada: null,
   ultimoTerminou: null,
 };
 
@@ -87,6 +94,7 @@ export function reduzirCompatibilidade(estado: EstadoCompatibilidade, acao: Acao
         ...estado,
         situacao: acao.situacao,
         operacaoVm: acao.situacao.operacao,
+        operacaoRestaurada: acao.situacao.operacao?.idOperacao ?? null,
         fase: acao.situacao.fase,
         linhas: acao.situacao.linhas,
         status: acao.situacao.status ?? estado.status,
@@ -97,7 +105,13 @@ export function reduzirCompatibilidade(estado: EstadoCompatibilidade, acao: Acao
     case 'perfisLidos':
       return { ...estado, perfis: acao.perfis, perfilIndice: estado.perfilIndice ?? acao.perfis[0]?.indice ?? null };
     case 'iniciou':
-      return { ...estado, operacao: acao.intencao, erro: null };
+      // Iniciar e parar começam do zero: o aviso de uma operação anterior não vale para esta.
+      return {
+        ...estado,
+        operacao: acao.intencao,
+        erro: null,
+        aviso: acao.intencao.tipo === 'iniciar' || acao.intencao.tipo === 'parar' ? null : estado.aviso,
+      };
     case 'terminou':
       return { ...estado, operacao: null };
     case 'erro':
@@ -113,12 +127,20 @@ export function reduzirCompatibilidade(estado: EstadoCompatibilidade, acao: Acao
       };
     }
     case 'statusLido':
-      return { ...estado, operacao: null, status: acao.resultado.status, fase: acao.resultado.fase, aviso: acao.resultado.aviso };
+      return {
+        ...estado,
+        operacao: null,
+        situacao: semResumoAntigo(estado.situacao),
+        status: acao.resultado.status,
+        fase: acao.resultado.fase,
+        aviso: acao.resultado.aviso,
+      };
     case 'pararLido':
       return {
         ...estado,
         operacao: null,
         operacaoVm: null,
+        situacao: semResumoAntigo(estado.situacao),
         status: acao.resultado.status ?? estado.status,
         fase: acao.resultado.fase,
         aviso: acao.resultado.aviso,
@@ -144,12 +166,21 @@ export function reduzirCompatibilidade(estado: EstadoCompatibilidade, acao: Acao
   }
 }
 
+/**
+ * O resumo da abertura ("VM pronta", "Início em andamento") descreve a VM antes da operação. Depois que ela termina
+ * ou o status é relido, ele fica velho: sai da tela em vez de contradizer o status novo.
+ */
+function semResumoAntigo(situacao: SituacaoControleVm | null): SituacaoControleVm | null {
+  return situacao === null ? null : { ...situacao, resumo: '', nivelResumo: 'desconhecido' };
+}
+
 function reduzirEvento(estado: EstadoCompatibilidade, evento: EventoVm): EstadoCompatibilidade {
   switch (evento.tipo) {
     case 'iniciada':
       return {
         ...estado,
         operacaoVm: { idOperacao: evento.idOperacao, tipo: evento.operacao, perfil: evento.perfil, cancelamentoSolicitado: false },
+        aviso: null,
       };
     case 'fase':
       return { ...estado, fase: evento.fase };
@@ -159,6 +190,7 @@ function reduzirEvento(estado: EstadoCompatibilidade, evento: EventoVm): EstadoC
       return {
         ...estado,
         operacaoVm: null,
+        situacao: semResumoAntigo(estado.situacao),
         ultimoTerminou: evento.idOperacao,
         fase: evento.fase,
         aviso: evento.aviso,
@@ -233,11 +265,31 @@ export function comandoAposConfirmar(dialogo: DialogoCompat, estado: EstadoCompa
   return perfil === null ? null : { tipo: 'iniciar', perfil: perfil.indice, confirmado: true };
 }
 
-export function textoDialogoIniciar(perfil: PerfilVm): { titulo: string; mensagem: string } {
-  return {
-    titulo: 'Iniciar VM no Colab',
-    mensagem: `Deseja iniciar o perfil "${perfil.nome}"?\n\n${TEXTO_INICIAR_CONSUMO}`,
-  };
+/** Última leitura de `status` é de uma VM que já está ligada (pronta) ou subindo (iniciando). */
+export function vmJaLigada(estado: EstadoCompatibilidade): boolean {
+  return estado.status?.estado === 'pronta' || estado.status?.estado === 'iniciando';
+}
+
+/** Dados extras do diálogo de iniciar. Cada parte só entra quando existe. */
+export interface ContextoDialogoIniciar {
+  /** Linha de saldo já pronta (ver `linhaSaldoDialogo`); `null` sem leitura. */
+  linhaSaldo?: string | null;
+  vmJaLigada?: boolean;
+}
+
+export function textoDialogoIniciar(
+  perfil: PerfilVm,
+  contexto: ContextoDialogoIniciar = {},
+): { titulo: string; mensagem: string } {
+  const partes = [`Deseja iniciar o perfil "${perfil.nome}"?`];
+  if (contexto.vmJaLigada) {
+    partes.push(TEXTO_VM_JA_LIGADA);
+  }
+  partes.push(TEXTO_INICIAR_CONSUMO);
+  if (contexto.linhaSaldo) {
+    partes.push(contexto.linhaSaldo);
+  }
+  return { titulo: 'Iniciar VM no Colab', mensagem: partes.join('\n\n') };
 }
 
 export function textoDialogoParar(): { titulo: string; mensagem: string } {
@@ -247,4 +299,89 @@ export function textoDialogoParar(): { titulo: string; mensagem: string } {
 /** Linha de apoio do perfil: GPU, VRAM mínima e contexto, com os números vindos do comando. */
 export function detalhePerfil(perfil: PerfilVm): string {
   return `GPU ${perfil.gpu} • VRAM mínima ${formatarInteiroPtBr(perfil.vramMinimaMib)} MiB • contexto ${formatarInteiroPtBr(perfil.contexto)} tokens`;
+}
+
+// --- Leitura anterior durante a operação ----------------------------------------------------------
+
+const INTENCOES_QUE_MUDAM_A_VM: ReadonlyArray<IntencaoCompat['tipo']> = ['iniciar', 'parar', 'status', 'cancelarEspera'];
+
+/** O status e o resumo na tela são de antes da operação em curso, até ela terminar e o status ser relido. */
+export function statusEhAnterior(estado: EstadoCompatibilidade): boolean {
+  return estado.operacaoVm !== null || (estado.operacao !== null && INTENCOES_QUE_MUDAM_A_VM.includes(estado.operacao.tipo));
+}
+
+export interface ResumoApresentado {
+  rotulo: string;
+  nivel: EstadoItem;
+  anterior: boolean;
+}
+
+/** Resumo da VM: verde/amarelo/vermelho só quando atual; durante a operação, neutro e com o texto "Leitura anterior à operação". */
+export function resumoApresentado(estado: EstadoCompatibilidade): ResumoApresentado | null {
+  const resumo = estado.situacao?.resumo;
+  if (!resumo) {
+    return null;
+  }
+  return statusEhAnterior(estado)
+    ? { rotulo: `${TEXTO_LEITURA_ANTERIOR}: ${resumo}`, nivel: 'desconhecido', anterior: true }
+    : { rotulo: resumo, nivel: estado.situacao?.nivelResumo ?? 'desconhecido', anterior: false };
+}
+
+// --- Perfis ----------------------------------------------------------------------------------------
+
+export type SituacaoPerfis = 'prontos' | 'lendo' | 'falhou' | 'vazio';
+
+/** Quando não há perfis na tela: ainda lendo, a leitura falhou ou o Rust devolveu uma lista vazia. */
+export function situacaoPerfis(estado: EstadoCompatibilidade): SituacaoPerfis {
+  if (estado.perfis.length > 0) {
+    return 'prontos';
+  }
+  if (estado.operacao !== null) {
+    return 'lendo';
+  }
+  if (estado.erro !== null) {
+    return 'falhou';
+  }
+  return estado.situacao === null ? 'lendo' : 'vazio';
+}
+
+export const TEXTO_PERFIS_FALHOU =
+  'Não foi possível ler os perfis de VM. Sem eles e sem a situação do lançador, Iniciar, Parar e Atualizar estado ficam desligados.';
+
+/** Por que os botões de controle estão desligados, quando a causa é a leitura que falhou. `null` quando não é o caso. */
+export function motivoControlesDesligados(estado: EstadoCompatibilidade): string | null {
+  return situacaoPerfis(estado) === 'falhou' ? TEXTO_PERFIS_FALHOU : null;
+}
+
+// --- Operação de iniciar: perfil e tempo ---------------------------------------------------------
+
+/** Nome do perfil como o catálogo informa. `null` quando o perfil é desconhecido. */
+export function rotuloPerfilOperacao(perfis: PerfilVm[], indice: number | null): string | null {
+  const perfil = perfis.find((item) => item.indice === indice);
+  return perfil ? `${perfil.indice}. ${perfil.nome}` : null;
+}
+
+export interface BlocoEspera {
+  perfil: string;
+  /** `mm:ss`; `null` enquanto o início não foi anotado. */
+  tempo: string | null;
+  /** O início é o da abertura da página, não o da reserva (a operação já corria). */
+  desdeAbertura: boolean;
+  podeCancelar: boolean;
+  cancelamentoSolicitado: boolean;
+}
+
+/** Bloco único da espera longa. Só existe enquanto uma reserva (iniciar) está em andamento. Sem percentual. */
+export function blocoEspera(estado: EstadoCompatibilidade, inicioMs: number | null, agoraMs: number): BlocoEspera | null {
+  const operacao = estado.operacaoVm;
+  if (operacao === null || operacao.tipo !== 'iniciar') {
+    return null;
+  }
+  return {
+    perfil: rotuloPerfilOperacao(estado.perfis, operacao.perfil) ?? 'Perfil desconhecido',
+    tempo: inicioMs === null ? null : formatarDuracaoRelogio(agoraMs - inicioMs),
+    desdeAbertura: estado.operacaoRestaurada === operacao.idOperacao,
+    podeCancelar: podeCancelarEspera(estado),
+    cancelamentoSolicitado: operacao.cancelamentoSolicitado,
+  };
 }

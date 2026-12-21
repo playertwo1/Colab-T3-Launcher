@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Bot, LoaderCircle, Play, RefreshCw, Square, Settings, SquareTerminal, X } from 'lucide-react';
+import { Bot, Gauge, LoaderCircle, Play, RefreshCw, Square, Settings, SquareTerminal, X } from 'lucide-react';
 import { Aviso } from '../components/Aviso';
 import { Dialogo } from '../components/Dialogo';
 import { ErroAcao } from '../components/ErroAcao';
@@ -16,25 +16,34 @@ import {
   pararVm,
   situacaoVm,
 } from '../lib/controle-vm';
+import { linhaSaldoDialogo, resumoParaDecisao } from '../lib/apresentacao-consumo';
+import { situacaoConsumo } from '../lib/consumo';
+import type { SituacaoConsumo } from '../lib/contratos-consumo';
 import { formatarInteiroPtBr } from '../lib/formatacao';
+import { useNavegacao } from '../estado/navegacao';
 import {
   ESTADO_INICIAL_COMPATIBILIDADE,
+  blocoEspera,
   comandoAposConfirmar,
   detalhePerfil,
   instrucaoIniciar,
   instrucaoParar,
   MENSAGEM_EVENTO_VM,
+  motivoControlesDesligados,
   perfilSelecionado,
   podeAtualizarStatus,
-  podeCancelarEspera,
   podeIniciar,
   podeParar,
   podeUsarOpenCode,
   ocupadaCompat,
   reduzirCompatibilidade,
+  resumoApresentado,
+  situacaoPerfis,
+  statusEhAnterior,
   TEXTO_NOTA_COMPATIBILIDADE,
   textoDialogoIniciar,
   textoDialogoParar,
+  vmJaLigada,
   type AcaoCompat,
   type DialogoCompat,
   type IntencaoCompat,
@@ -62,6 +71,19 @@ const ROTULO_OPERACAO: Partial<Record<IntencaoCompat['tipo'], string>> = {
   perfis: 'Lendo os perfis…',
 };
 
+type LeituraConsumoPagina = { tipo: 'lendo' } | { tipo: 'lida'; situacao: SituacaoConsumo } | { tipo: 'falhou' };
+
+/** Relógio local em ms. Atualiza a cada `intervaloMs`; a página só o usa para idade e tempo decorrido. */
+function useAgora(intervaloMs: number): number {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    setAgora(Date.now());
+    const id = window.setInterval(() => setAgora(Date.now()), intervaloMs);
+    return () => window.clearInterval(id);
+  }, [intervaloMs]);
+  return agora;
+}
+
 /**
  * Compatibilidade: controle direto da VM Colab (perfil, iniciar, parar, cancelar espera, estado)
  * e o registro da execução. Uma operação por vez; a página reabre no estado que o Rust informa.
@@ -70,6 +92,10 @@ export function PaginaCompatibilidade() {
   const [estado, despachar] = useReducer(reduzirCompatibilidade, ESTADO_INICIAL_COMPATIBILIDADE);
   const iniciadoRef = useRef(false);
   const registroRef = useRef<HTMLDivElement>(null);
+  const irPara = useNavegacao((navegacao) => navegacao.selecionar);
+  // Saldo e taxa vêm de `consumo_situacao` (última leitura guardada). Esta página nunca dispara `colab usage`.
+  const [consumo, setConsumo] = useState<LeituraConsumoPagina>({ tipo: 'lendo' });
+  const [inicioEspera, setInicioEspera] = useState<number | null>(null);
 
   // Um operador por página: uma chamada ao Rust por vez (trava síncrona) e sempre um `terminou`.
   const [operador] = useState(() => criarOperadorCompat(despachar, (intencao) => MENSAGEM_PADRAO[intencao.tipo]));
@@ -137,6 +163,17 @@ export function PaginaCompatibilidade() {
     }
   }, [operar]);
 
+  useEffect(() => {
+    let ativo = true;
+    situacaoConsumo().then(
+      (situacao) => ativo && setConsumo({ tipo: 'lida', situacao }),
+      () => ativo && setConsumo({ tipo: 'falhou' }),
+    );
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   // Acompanha `vm://progresso` enquanto a página estiver montada.
   useEffect(() => {
     let ativo = true;
@@ -165,14 +202,28 @@ export function PaginaCompatibilidade() {
 
   const ocupada = ocupadaCompat(estado);
   const perfil = perfilSelecionado(estado);
+  const reservando = estado.operacaoVm?.tipo === 'iniciar';
+  // Início da reserva no relógio local: anotado quando ela começa (ou, se já corria ao abrir, quando a página soube dela).
+  const esperando = reservando || estado.operacao?.tipo === 'iniciar';
+  useEffect(() => {
+    setInicioEspera((anterior) => (esperando ? (anterior ?? Date.now()) : null));
+  }, [esperando]);
+  const agora = useAgora(esperando ? 1000 : 30_000);
+  const espera = blocoEspera(estado, inicioEspera, agora);
   const operacaoRotulo = estado.operacao
     ? (ROTULO_OPERACAO[estado.operacao.tipo] ?? 'Aguarde…')
-    : estado.operacaoVm?.tipo === 'iniciar'
-      ? 'Reservando a VM no Colab… Acompanhe a fase acima.'
-      : estado.operacaoVm
-        ? 'Operação em andamento na VM…'
-        : null;
-  const dialogoIniciar = estado.dialogo === 'iniciar' && perfil !== null ? textoDialogoIniciar(perfil) : null;
+    : estado.operacaoVm && !reservando
+      ? 'Operação em andamento na VM…'
+      : null;
+  const resumoConsumo = resumoParaDecisao(consumo.tipo === 'lida' ? consumo.situacao : null, agora);
+  const dialogoIniciar =
+    estado.dialogo === 'iniciar' && perfil !== null
+      ? textoDialogoIniciar(perfil, { linhaSaldo: linhaSaldoDialogo(resumoConsumo), vmJaLigada: vmJaLigada(estado) })
+      : null;
+  const resumoVm = resumoApresentado(estado);
+  const statusAnterior = statusEhAnterior(estado);
+  const situacaoDosPerfis = situacaoPerfis(estado);
+  const motivoDesligados = motivoControlesDesligados(estado);
 
   return (
     <section aria-labelledby="titulo-compatibilidade" aria-busy={ocupada || undefined} className="space-y-5">
@@ -183,6 +234,31 @@ export function PaginaCompatibilidade() {
         <p className="mt-1 text-sm text-texto-suave">Controle direto da VM Colab, escolha de perfil e registro de execução</p>
         <p className="mt-1 text-xs text-texto-suave">{TEXTO_NOTA_COMPATIBILIDADE}</p>
       </header>
+
+      {espera && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-andamento/60 bg-superficie p-4 text-sm">
+          <div role="status" aria-live="polite" className="flex items-center gap-3">
+            <LoaderCircle aria-hidden="true" className="size-5 shrink-0 motion-safe:animate-spin text-andamento" />
+            <span>
+              Reservando a VM no Colab: <strong className="font-semibold">{espera.perfil}</strong>
+            </span>
+          </div>
+          <p className="text-texto-suave">
+            Tempo decorrido{' '}
+            <span className="font-mono tabular-nums text-texto">{espera.tempo ?? '--:--'}</span>
+            {espera.desdeAbertura && ' (desde que esta página abriu)'}
+          </p>
+          <Botao
+            variante="fantasma"
+            className="ml-auto"
+            disabled={!espera.podeCancelar}
+            onClick={() => executar({ tipo: 'cancelarEspera' })}
+          >
+            <X aria-hidden="true" className="size-4" />
+            {espera.cancelamentoSolicitado ? 'Cancelamento pedido' : 'Cancelar espera'}
+          </Botao>
+        </div>
+      )}
 
       {operacaoRotulo && (
         <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm">
@@ -212,33 +288,60 @@ export function PaginaCompatibilidade() {
         <p className="text-sm" aria-live="polite">
           {estado.fase}
         </p>
-        {estado.situacao?.resumo && <EstadoIndicador estado={estado.situacao.nivelResumo} rotulo={estado.situacao.resumo} />}
+        {resumoVm && <EstadoIndicador estado={resumoVm.nivel} rotulo={resumoVm.rotulo} />}
         {estado.status && (
-          <dl className="grid gap-2 text-sm md:grid-cols-2">
-            <div>
-              <dt className="text-texto-suave">Estado</dt>
-              <dd>{estado.status.estadoTexto}</dd>
-            </div>
-            <div>
-              <dt className="text-texto-suave">GPU</dt>
-              <dd>{estado.status.gpuTexto}</dd>
-            </div>
-            <div>
-              <dt className="text-texto-suave">VRAM</dt>
-              <dd>{estado.status.vramTexto}</dd>
-            </div>
-            <div>
-              <dt className="text-texto-suave">Ollama</dt>
-              <dd>{estado.status.ollamaTexto}</dd>
-            </div>
-          </dl>
+          <>
+            {statusAnterior && (
+              <p className="text-xs text-texto-suave">Os valores abaixo são da leitura anterior e serão lidos de novo quando a operação terminar.</p>
+            )}
+            <dl className={`grid gap-2 text-sm md:grid-cols-2 ${statusAnterior ? 'text-texto-suave' : ''}`}>
+              <div>
+                <dt className="text-texto-suave">Estado</dt>
+                <dd>{estado.status.estadoTexto}</dd>
+              </div>
+              <div>
+                <dt className="text-texto-suave">GPU</dt>
+                <dd>{estado.status.gpuTexto}</dd>
+              </div>
+              <div>
+                <dt className="text-texto-suave">VRAM</dt>
+                <dd>{estado.status.vramTexto}</dd>
+              </div>
+              <div>
+                <dt className="text-texto-suave">Ollama</dt>
+                <dd>{estado.status.ollamaTexto}</dd>
+              </div>
+            </dl>
+          </>
         )}
       </section>
 
-      <fieldset className="space-y-2" disabled={ocupada || estado.perfis.length === 0}>
+      {situacaoDosPerfis === 'falhou' && (
+        <section aria-labelledby="titulo-perfis-falha" className="space-y-2 rounded-lg border border-erro/60 bg-superficie p-4">
+          <h2 id="titulo-perfis-falha" className="text-base font-semibold">
+            Perfil da VM
+          </h2>
+          <p className="text-sm text-erro">{motivoDesligados}</p>
+          <Botao
+            variante="fantasma"
+            disabled={ocupada}
+            onClick={() => executar(estado.erro?.intencao ?? { tipo: 'situacao' })}
+          >
+            Tentar de novo
+          </Botao>
+        </section>
+      )}
+
+      <fieldset
+        className="space-y-2"
+        hidden={situacaoDosPerfis === 'falhou'}
+        disabled={ocupada || estado.perfis.length === 0}
+      >
         <legend className="text-base font-semibold">Perfil da VM</legend>
         {estado.perfis.length === 0 ? (
-          <p className="text-sm text-texto-suave">Lendo os perfis…</p>
+          <p className="text-sm text-texto-suave">
+            {situacaoDosPerfis === 'vazio' ? 'Nenhum perfil de VM foi encontrado.' : 'Lendo os perfis…'}
+          </p>
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
             {estado.perfis.map((item) => (
@@ -268,6 +371,43 @@ export function PaginaCompatibilidade() {
         )}
       </fieldset>
 
+      <section
+        aria-labelledby="titulo-decisao"
+        className="space-y-2 rounded-lg border border-borda bg-superficie p-4"
+      >
+        <h2 id="titulo-decisao" className="text-base font-semibold">
+          Saldo antes de decidir
+        </h2>
+        {consumo.tipo === 'lendo' ? (
+          <p className="text-sm text-texto-suave">Lendo a última leitura de consumo…</p>
+        ) : (
+          <>
+            <dl className="grid gap-2 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-texto-suave">Saldo disponível</dt>
+                <dd className="font-medium">{resumoConsumo.saldo}</dd>
+              </div>
+              <div>
+                <dt className="text-texto-suave">Taxa de consumo atual</dt>
+                <dd className="font-medium">{resumoConsumo.taxa}</dd>
+              </div>
+              <div>
+                <dt className="text-texto-suave">Leitura</dt>
+                <dd className="font-medium">{consumo.tipo === 'falhou' ? 'Não foi possível ler' : resumoConsumo.idade}</dd>
+              </div>
+            </dl>
+            {resumoConsumo.aviso && <p className="text-xs text-atencao">{resumoConsumo.aviso}</p>}
+            <p className="text-xs text-texto-suave">
+              O Colab só informa a taxa da VM ligada; por isso não há taxa por perfil. Esta leitura não consulta o Colab agora.
+            </p>
+          </>
+        )}
+        <Botao variante="fantasma" onClick={() => irPara('consumo')}>
+          <Gauge aria-hidden="true" className="size-4" />
+          Atualizar no Consumo
+        </Botao>
+      </section>
+
       <div className="flex flex-wrap items-center gap-3">
         <Botao onClick={() => executar({ tipo: 'iniciar' })} disabled={!podeIniciar(estado)}>
           <Play aria-hidden="true" className="size-4" />
@@ -277,12 +417,6 @@ export function PaginaCompatibilidade() {
           <Square aria-hidden="true" className="size-4" />
           Parar VM
         </Botao>
-        {podeCancelarEspera(estado) && (
-          <Botao variante="fantasma" onClick={() => executar({ tipo: 'cancelarEspera' })}>
-            <X aria-hidden="true" className="size-4" />
-            Cancelar espera
-          </Botao>
-        )}
         <Botao variante="fantasma" onClick={() => executar({ tipo: 'status' })} disabled={!podeAtualizarStatus(estado)}>
           <RefreshCw aria-hidden="true" className="size-4" />
           Atualizar estado

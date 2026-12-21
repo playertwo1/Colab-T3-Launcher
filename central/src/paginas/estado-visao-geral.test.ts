@@ -7,6 +7,8 @@ import type { SessaoEstado } from '../lib/contratos-sessao';
 import type { RespostaVm } from '../lib/contratos-vm';
 import {
   falhasDeLeitura,
+  falhasPorCartao,
+  introFalhasCartoes,
   LEITURAS_PENDENTES,
   leituraFalhou,
   leituraLida,
@@ -217,5 +219,24 @@ describe('reduzirVisaoGeral', () => {
   it('atualizar volta tudo a pendente', () => {
     const lido = reduzirVisaoGeral(todasPendentes, leituraFalhou('midia', 'falha'));
     expect(reduzirVisaoGeral(lido, { tipo: 'atualizar' })).toEqual(LEITURAS_PENDENTES);
+  });
+});
+
+describe('falhas por cartão', () => {
+  it('cada falha vira um item com o nome do cartão, em vez de um parágrafo único', () => {
+    const leituras = reduzirVisaoGeral(
+      reduzirVisaoGeral(LEITURAS_PENDENTES, leituraFalhou('consumo', 'Login necessário no Colab.')),
+      leituraFalhou('drive', 'Pasta do Google Drive não encontrada.'),
+    );
+    expect(falhasPorCartao(leituras)).toEqual([
+      'Consumo de unidades: Login necessário no Colab.',
+      'Google Drive: Pasta do Google Drive não encontrada.',
+    ]);
+    expect(falhasPorCartao(LEITURAS_PENDENTES)).toEqual([]);
+  });
+
+  it('a introdução conta os cartões', () => {
+    expect(introFalhasCartoes(1)).toBe('Um cartão não foi lido:');
+    expect(introFalhasCartoes(3)).toBe('3 cartões não foram lidos:');
   });
 });

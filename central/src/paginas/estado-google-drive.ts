@@ -278,3 +278,12 @@ export function mensagemPadraoDrive(acao: AcaoDrive): string {
       return 'Não foi possível abrir o item escolhido.';
   }
 }
+
+
+/**
+ * O erro de uma ação sem pasta Meu Drive legível se resolve escolhendo a pasta à mão. Não se oferece quando
+ * a própria escolha foi a ação que falhou: aí "Tentar de novo" já faz o mesmo.
+ */
+export function oferecerEscolherPasta(estado: EstadoPaginaDrive): boolean {
+  return estado.erro !== null && estado.erro.acao.tipo !== 'escolher' && !temRaizEfetiva(estado);
+}
