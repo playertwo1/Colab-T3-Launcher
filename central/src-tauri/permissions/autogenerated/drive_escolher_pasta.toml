@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drive-escolher-pasta"
+description = "Enables the drive_escolher_pasta command without any pre-configured scope."
+commands.allow = ["drive_escolher_pasta"]
+
+[[permission]]
+identifier = "deny-drive-escolher-pasta"
+description = "Denies the drive_escolher_pasta command without any pre-configured scope."
+commands.deny = ["drive_escolher_pasta"]

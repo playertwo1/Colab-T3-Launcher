@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "janela-principal",
-  "description": "Permissões mínimas da janela principal: comandos de diagnóstico, ajustes e consumo, e os eventos do monitoramento de consumo.",
+  "description": "Permissões mínimas da janela principal: comandos de diagnóstico, ajustes, consumo, Drive e VM, e os eventos do monitoramento de consumo.",
   "windows": ["main"],
   "permissions": [
     "allow-diagnostico-consultar",
@@ -12,6 +12,14 @@
     "allow-consumo-parar-monitoramento",
     "allow-consumo-situacao",
     "allow-consumo-historico",
+    "allow-drive-procurar",
+    "allow-drive-escolher-pasta",
+    "allow-drive-emitir-sonda",
+    "allow-drive-verificar-sonda",
+    "allow-drive-abrir-pasta",
+    "allow-drive-abrir-link",
+    "allow-opencode-consultar",
+    "allow-midia-consultar",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

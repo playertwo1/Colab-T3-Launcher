@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-midia-consultar"
+description = "Enables the midia_consultar command without any pre-configured scope."
+commands.allow = ["midia_consultar"]
+
+[[permission]]
+identifier = "deny-midia-consultar"
+description = "Denies the midia_consultar command without any pre-configured scope."
+commands.deny = ["midia_consultar"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drive-emitir-sonda"
+description = "Enables the drive_emitir_sonda command without any pre-configured scope."
+commands.allow = ["drive_emitir_sonda"]
+
+[[permission]]
+identifier = "deny-drive-emitir-sonda"
+description = "Denies the drive_emitir_sonda command without any pre-configured scope."
+commands.deny = ["drive_emitir_sonda"]

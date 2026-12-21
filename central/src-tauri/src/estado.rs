@@ -17,6 +17,7 @@ use tokio::sync::Mutex as MutexAssincrono;
 use tokio_util::sync::CancellationToken;
 
 use crate::consumo::AtualizacaoConsumo;
+use crate::drive::SondaAtiva;
 
 /// Pasta da Central dentro do `LocalApplicationData` (mesma do WPF).
 pub const PASTA_APP: &str = "CentralColab";
@@ -58,6 +59,10 @@ pub struct EstadoApp {
     /// Raiz do cancelamento: cancelada ao fechar a janela, cancela tudo que nasceu dela.
     pub encerramento: CancellationToken,
     pub contador_operacoes: AtomicU64,
+    /// Trava das operações do Drive (procurar, escolher pasta, sonda). Recusa a concorrente.
+    pub operacao_drive: MutexAssincrono<()>,
+    /// Sonda ativa do Drive. Compartilhada com as tarefas de bloqueio que a leem ou gravam.
+    pub sonda: Arc<Mutex<Option<SondaAtiva>>>,
 }
 
 impl EstadoApp {
@@ -92,6 +97,8 @@ impl EstadoApp {
             monitor: Arc::new(MutexAssincrono::new(monitor)),
             encerramento: CancellationToken::new(),
             contador_operacoes: AtomicU64::new(0),
+            operacao_drive: MutexAssincrono::new(()),
+            sonda: Arc::new(Mutex::new(None)),
         })
     }
 

@@ -8,10 +8,12 @@
 //! - `ultimo_sync`: `ultimo-sync.json` (`LeitorUltimoSync.cs`).
 //! - `verificador`: tamanho e SHA-256 de arquivo, com progresso (`VerificadorArquivoDrive.cs`).
 //! - `estado_drive`: estados separados do Drive e transferências (`EstadoDrive.cs`).
+//! - `cliente`: cliente para desktop instalado e aberto (`InspecionarClientePadrao` do WPF).
 //!
 //! Testes nunca tocam o Drive real: ambiente, relógio e atributos entram por trait.
 
 pub mod ambiente;
+pub mod cliente;
 pub mod destinos;
 pub mod estado_drive;
 pub mod localizador;

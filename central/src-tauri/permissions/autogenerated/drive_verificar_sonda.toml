@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drive-verificar-sonda"
+description = "Enables the drive_verificar_sonda command without any pre-configured scope."
+commands.allow = ["drive_verificar_sonda"]
+
+[[permission]]
+identifier = "deny-drive-verificar-sonda"
+description = "Denies the drive_verificar_sonda command without any pre-configured scope."
+commands.deny = ["drive_verificar_sonda"]

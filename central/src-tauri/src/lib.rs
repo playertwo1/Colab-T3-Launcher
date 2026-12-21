@@ -2,8 +2,11 @@
 //! comandos específicos, estado gerenciado e validação de argumentos.
 
 mod ajustes;
+mod comum;
 mod consumo;
+mod drive;
 mod estado;
+mod paginas_vm;
 
 use central_core::processos::ExecutorProcesso;
 use central_core::{consultar_diagnostico, validar_distro, ConsultaDiagnostico};
@@ -21,6 +24,7 @@ async fn diagnostico_consultar(distro: Option<String>) -> Result<ConsultaDiagnos
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Mesma pasta que o WPF usa (`Environment.SpecialFolder.LocalApplicationData`).
             let pasta_local = app.path().local_data_dir()?;
@@ -43,6 +47,14 @@ pub fn run() {
             consumo::consumo_parar_monitoramento,
             consumo::consumo_situacao,
             consumo::consumo_historico,
+            drive::drive_procurar,
+            drive::drive_escolher_pasta,
+            drive::drive_emitir_sonda,
+            drive::drive_verificar_sonda,
+            drive::drive_abrir_pasta,
+            drive::drive_abrir_link,
+            paginas_vm::opencode_consultar,
+            paginas_vm::midia_consultar,
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a Central Colab");

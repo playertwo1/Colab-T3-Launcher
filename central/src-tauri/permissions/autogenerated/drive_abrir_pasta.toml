@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drive-abrir-pasta"
+description = "Enables the drive_abrir_pasta command without any pre-configured scope."
+commands.allow = ["drive_abrir_pasta"]
+
+[[permission]]
+identifier = "deny-drive-abrir-pasta"
+description = "Denies the drive_abrir_pasta command without any pre-configured scope."
+commands.deny = ["drive_abrir_pasta"]
