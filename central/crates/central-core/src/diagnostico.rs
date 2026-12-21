@@ -428,12 +428,22 @@ async fn sonda_powershell7<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Veri
             Codificacao::Utf8,
         ))
         .await;
-    let resposta = mapear_basico(
-        &res,
-        "PowerShell 7 disponível.".to_string(),
-        "Opcional: instale o PowerShell 7 com 'winget install Microsoft.PowerShell'.",
-        "Verifique a instalação do PowerShell 7.",
-    );
+    // Saída 1 vem do `exit 1` do script: o Join-Path falhou, ou seja, faltam os módulos básicos.
+    let resposta = if res.estado == EstadoExecucaoProcesso::Concluido && res.codigo_saida == Some(1) {
+        Resposta::nova(
+            Achado::ComProblema,
+            "O pwsh.exe encontrado não carrega os módulos básicos do PowerShell (cópia incompleta, por exemplo a embutida em outro programa).",
+            Some("Instale o PowerShell 7 com 'winget install Microsoft.PowerShell' e abra a Central de novo."),
+            true,
+        )
+    } else {
+        mapear_basico(
+            &res,
+            "PowerShell 7 disponível.".to_string(),
+            "Opcional: instale o PowerShell 7 com 'winget install Microsoft.PowerShell'.",
+            "Verifique a instalação do PowerShell 7.",
+        )
+    };
     montar("powershell-7", "PowerShell 7", true, resposta)
 }
 
@@ -565,7 +575,24 @@ mod testes {
         let ps7 = item(&consulta, "powershell-7");
         assert_eq!(ps7.estado, EstadoItem::Erro);
         assert!(ps7.opcional);
-        assert_eq!(ps7.detalhe, "Saiu com código 1.");
+        assert_eq!(
+            ps7.detalhe,
+            "O pwsh.exe encontrado não carrega os módulos básicos do PowerShell (cópia incompleta, por exemplo a embutida em outro programa)."
+        );
+        assert_eq!(
+            ps7.como_resolver.as_deref(),
+            Some("Instale o PowerShell 7 com 'winget install Microsoft.PowerShell' e abra a Central de novo.")
+        );
+    }
+
+    #[tokio::test]
+    async fn powershell_com_codigo_2_mantem_mensagem_generica() {
+        let consulta = consultar(&ambiente(vec![(POWERSHELL, ResultadoProcesso::concluido(2, vec![]))])).await;
+
+        let ps7 = item(&consulta, "powershell-7");
+        assert_eq!(ps7.estado, EstadoItem::Erro);
+        assert_eq!(ps7.detalhe, "Saiu com código 2.");
+        assert_eq!(ps7.como_resolver.as_deref(), Some("Verifique a instalação do PowerShell 7."));
     }
 
     #[tokio::test]
