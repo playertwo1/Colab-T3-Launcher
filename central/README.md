@@ -42,6 +42,6 @@ npx vitest run                              # contrato e comando na interface
   (histórico e monitor), adaptador colab, sessão e troca de VM, mídia, registro de falhas e diagnóstico.
   Sessão, troca e controle de VM estão ligados a comandos Tauri e à interface (sem teste real que gaste UC).
 - Todas as páginas do WPF estão ligadas na interface Rust.
-- O instalador NSIS (por usuário, WebView2 offline, ~288 MiB) é gerado com `npm run tauri build`; falta testá-lo no perfil real e num Windows limpo.
+- O instalador NSIS (por usuário, WebView2 offline, ~288 MiB) é gerado com `npm run tauri build`; testado no perfil real, falta um Windows limpo.
 - Sem permissões de shell nem plugins: a janela só chama os comandos listados em `src-tauri/build.rs`
   e escuta os eventos de consumo, VM, troca e fechamento da janela.
