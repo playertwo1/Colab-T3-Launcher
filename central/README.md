@@ -36,6 +36,14 @@ npx tsc --noEmit                            # tipos TypeScript
 npx vitest run                              # contrato e comando na interface
 ```
 
+## Modo de demonstração
+
+Só em desenvolvimento e sem Tauri: rode `npm run dev` e abra `http://localhost:1420/?demo=<cenario>`.
+Cenários: `normal` (tudo instalado, sessão ativa), `vazio` (primeira execução), `erros` (cada consulta falha), `lento` (4 s por chamada e linhas de log a cada 2 s) e `fechamento` (abre o diálogo de fechamento com sessão ativa).
+As respostas são sintéticas (`C:\Users\exemplo\...`, sem saldo real) e vêm de `src/demo/`; ações que gastam UC só são simuladas, nada é chamado de verdade.
+`npx vitest run src/demo` confere a resposta de cada comando de `src-tauri/build.rs` em cada cenário.
+O módulo fica fora do `npm run build`: `main.tsx` só o importa com `import.meta.env.DEV` e o parâmetro `demo`.
+
 ## Limitações desta fase
 
 - Core portado com testes: processos, escrita atômica, ajustes, analisadores, Drive, VM, consumo

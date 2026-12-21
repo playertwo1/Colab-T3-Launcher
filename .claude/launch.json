@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "central-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "central", "run", "dev"],
+      "port": 1420
+    }
+  ]
+}
