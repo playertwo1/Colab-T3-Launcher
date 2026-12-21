@@ -32,6 +32,8 @@ const situacao = {
   candidatas: [],
   ultimoSync: null,
   sonda: null,
+  resultadoSonda: null,
+  pastas: [],
   aviso: { nivel: 'atencao', texto: 'Nenhuma pasta Meu Drive encontrada.' },
 };
 

@@ -36,6 +36,8 @@ const situacaoValida = {
   ],
   ultimoSync,
   sonda: { id: 'sonda-1', prazoLimiteUtc: '2026-12-20T12:10:00Z' },
+  resultadoSonda: null,
+  pastas: [],
   aviso: { nivel: 'ok', texto: 'Verificação local concluída.' },
 };
 
@@ -97,6 +99,22 @@ describe('lerSituacaoDrive', () => {
       ContratoInvalidoError,
     );
     expect(() => lerSituacaoDrive({ ...situacaoValida, cliente: { ...cliente, execucao: 'rodando' } })).toThrow(
+      ContratoInvalidoError,
+    );
+  });
+
+  it('lê as pastas e a sonda relida, e recusa disponibilidade desconhecida pelo contrato', () => {
+    const pasta = { destino: 'openCodeLogs', disponibilidade: 'somenteNaNuvem', detalhe: 'x' };
+    const situacao = lerSituacaoDrive({
+      ...situacaoValida,
+      pastas: [pasta],
+      resultadoSonda: { ...sondaValida, estado: 'sessaoAnterior' },
+    });
+
+    expect(situacao.pastas).toEqual([pasta]);
+    expect(() => lerSituacaoDrive(semCampo(situacaoValida, 'pastas'))).toThrow(ContratoInvalidoError);
+    expect(situacao.resultadoSonda?.estado).toBe('sessaoAnterior');
+    expect(() => lerSituacaoDrive({ ...situacaoValida, pastas: [{ ...pasta, disponibilidade: 'talvez' }] })).toThrow(
       ContratoInvalidoError,
     );
   });

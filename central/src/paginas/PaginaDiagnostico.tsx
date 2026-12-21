@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, LoaderCircle, RefreshCw } from 'lucide-react';
 import { Aviso } from '../components/Aviso';
 import { EstadoIndicador } from '../components/EstadoIndicador';
+import { PreparoPc } from '../components/PreparoPc';
 import { Botao } from '../components/ui/button';
 import { consultarDiagnostico, exportarDiagnostico } from '../lib/diagnostico';
 import type { ConsultaDiagnostico, VerificacaoDiagnostico } from '../lib/contratos';
@@ -130,6 +131,8 @@ export function PaginaDiagnostico() {
           Confere WSL, Ubuntu, colab, Google Drive, Tailscale, OpenCode e PowerShell 7 neste computador. Somente leitura.
         </p>
       </header>
+
+      <PreparoPc />
 
       <div className="flex flex-wrap items-center gap-3">
         <Botao

@@ -7,7 +7,8 @@
 //! - Abrir pasta ou link usa `explorer.exe` com um único argumento, sem shell nem `cmd /c`.
 //! - A pasta escolhida vem do seletor do sistema, não da interface, e precisa existir.
 //! - Operações do Drive são serializadas por uma trava (equivale ao `Ocupada` do WPF).
-//! - A sonda ativa fica no estado do app: emitir grava só o pedido, verificar só lê.
+//! - A sonda ativa fica no estado do app: emitir apaga os arquivos da sonda anterior (só os
+//!   próprios) e grava o pedido; verificar só lê.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,9 +20,14 @@ use central_core::drive::cliente::{
     caminhos_instalacao_padrao, inspecionar_cliente, EstadoClienteDrive,
 };
 use central_core::drive::destinos::{resolver_destino, DestinoDrive, URL_MEU_DRIVE_WEB};
-use central_core::drive::estado_drive::{EstadoExecucaoDrive, EstadoInstalacaoDrive};
+use central_core::drive::estado_drive::{
+    inspecionar_pasta, DisponibilidadeLocalArquivo, EstadoExecucaoDrive, EstadoInstalacaoDrive,
+    ProvedorAtributosArquivoSistema,
+};
 use central_core::drive::localizador::{CandidataRaizDrive, LocalizadorDrive, ResultadoLocalizacaoDrive};
-use central_core::drive::sonda::{EstadoSondaDrive, RegistroSondaAtiva, ResultadoSondaDrive, SondaDrive};
+use central_core::drive::sonda::{
+    reavaliar_sessao, EstadoSondaDrive, RegistroSondaAtiva, ResultadoSondaDrive, SondaDrive,
+};
 use central_core::drive::ultimo_sync::{self, EstadoLeituraUltimoSync, ResultadoUltimoSync};
 use central_core::drive::RelogioSistema;
 use central_core::processos::ExecutorProcesso;
@@ -35,6 +41,20 @@ use tokio::sync::MutexGuard as GuardaAssincrona;
 use crate::comum::{AvisoDto, CodigoErro, ErroComando, NivelItem};
 use crate::consumo::VERSAO_CONTRATO;
 use crate::estado::{bloquear, EstadoApp};
+
+/// Limite total para ler atributos ou reavaliar a sonda numa unidade lenta.
+const LIMITE_LEITURA: Duration = Duration::from_secs(5);
+
+/// Destinos com estado próprio na página: todos menos a raiz.
+const PASTAS_COM_ESTADO: [DestinoPastaDrive; 7] = [
+    DestinoPastaDrive::OpenCodeWorkspace,
+    DestinoPastaDrive::OpenCodeOutputs,
+    DestinoPastaDrive::OpenCodeLogs,
+    DestinoPastaDrive::OpenCodeDiagnostico,
+    DestinoPastaDrive::MidiaEntrada,
+    DestinoPastaDrive::MidiaBiblioteca,
+    DestinoPastaDrive::MidiaEstado,
+];
 
 /// Prazo da sonda, igual ao `PrazoPadraoSonda` do WPF (10 minutos).
 pub const PRAZO_SONDA: Duration = Duration::from_secs(10 * 60);
@@ -67,7 +87,7 @@ pub struct SondaAtiva {
 // ---------------------------------------------------------------------------------------------
 
 /// Pasta que a interface pode pedir para abrir. `Raiz` é a própria pasta Meu Drive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DestinoPastaDrive {
     Raiz,
@@ -170,6 +190,7 @@ pub enum EstadoSondaDto {
     Confirmada,
     SemRetorno,
     Rejeitada,
+    SessaoAnterior,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -180,6 +201,14 @@ pub struct ResultadoSondaDto {
     pub mensagem: String,
     pub motivo_rejeicao: Option<String>,
     pub aviso: AvisoDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastaDriveDto {
+    pub destino: DestinoPastaDrive,
+    pub disponibilidade: DisponibilidadeLocalArquivo,
+    pub detalhe: String,
 }
 
 /// Situação completa da página: resultado de `drive_procurar`.
@@ -194,6 +223,9 @@ pub struct SituacaoDriveDto {
     pub candidatas: Vec<CandidataDriveDto>,
     pub ultimo_sync: Option<UltimoSyncDto>,
     pub sonda: Option<SondaAtivaDto>,
+    /// Sonda ativa relida agora. Nula sem sonda ou quando a leitura não terminou.
+    pub resultado_sonda: Option<ResultadoSondaDto>,
+    pub pastas: Vec<PastaDriveDto>,
     pub aviso: Option<AvisoDto>,
 }
 
@@ -381,6 +413,10 @@ pub fn montar_resultado_sonda(resultado: &ResultadoSondaDrive) -> ResultadoSonda
                 "Ainda não há resposta válida para a sonda. O estado permanece Desconhecido.",
             ),
         ),
+        EstadoSondaDrive::SessaoAnterior => (
+            EstadoSondaDto::SessaoAnterior,
+            AvisoDto::new(NivelItem::Desconhecido, resultado.mensagem.clone()),
+        ),
     };
     ResultadoSondaDto {
         estado,
@@ -389,6 +425,84 @@ pub fn montar_resultado_sonda(resultado: &ResultadoSondaDrive) -> ResultadoSonda
         motivo_rejeicao: resultado.motivo_rejeicao.clone(),
         aviso,
     }
+}
+
+fn pastas_desconhecidas(motivo: &str) -> Vec<PastaDriveDto> {
+    PASTAS_COM_ESTADO
+        .into_iter()
+        .map(|destino| PastaDriveDto {
+            destino,
+            disponibilidade: DisponibilidadeLocalArquivo::Desconhecida,
+            detalhe: motivo.to_owned(),
+        })
+        .collect()
+}
+
+/// Estado de cada pasta de atalho dentro de `raiz`. Só lê atributos.
+pub fn montar_pastas(raiz: &Path) -> Vec<PastaDriveDto> {
+    PASTAS_COM_ESTADO
+        .into_iter()
+        .map(|destino| {
+            let resolvido = resolver_destino(raiz, destino.para_core());
+            let (disponibilidade, detalhe) = match resolvido.caminho_completo {
+                Some(caminho) if resolvido.valido => {
+                    inspecionar_pasta(&caminho, &ProvedorAtributosArquivoSistema)
+                }
+                _ => (
+                    DisponibilidadeLocalArquivo::Erro,
+                    resolvido
+                        .mensagem_erro
+                        .unwrap_or_else(|| "Caminho do destino inválido.".to_owned()),
+                ),
+            };
+            PastaDriveDto { destino, disponibilidade, detalhe }
+        })
+        .collect()
+}
+
+/// Lê a resposta da sonda e confere, pelo último sync da mesma raiz, se ela ainda é desta sessão.
+fn avaliar_sonda(
+    raiz: &str,
+    registro: &RegistroSondaAtiva,
+) -> Result<ResultadoSondaDrive, ErroComando> {
+    let sonda = SondaDrive::new(Path::new(raiz), Arc::new(RelogioSistema))
+        .map_err(|erro| ErroComando::falha(format!("Não foi possível verificar a sonda: {erro}")))?;
+    let ultimo = ultimo_sync::ler_da_raiz(Path::new(raiz), &RelogioSistema);
+    Ok(reavaliar_sessao(sonda.verificar_resposta(registro), ultimo.registro.as_ref()))
+}
+
+/// Emite um pedido novo, apagando antes os arquivos da sonda anterior (falha nisso não impede).
+fn emitir_nova_sonda(
+    raiz: String,
+    guarda: &std::sync::Mutex<Option<SondaAtiva>>,
+) -> Result<SondaAtivaDto, ErroComando> {
+    let mut sonda = SondaDrive::new(Path::new(&raiz), Arc::new(RelogioSistema))
+        .map_err(erro_emitir_sonda)?;
+    let anterior = bloquear(guarda).take();
+    if let Some(mut anterior) = anterior {
+        anterior.sonda.limpar_proprios_arquivos();
+    }
+    let registro = sonda
+        .emitir_pedido(PRAZO_SONDA, None, None)
+        .map_err(erro_emitir_sonda)?;
+    let dto = montar_sonda_ativa(&registro);
+    *bloquear(guarda) = Some(SondaAtiva { raiz, sonda, registro });
+    Ok(dto)
+}
+
+/// Raiz e registro da sonda ativa, copiados para a trava não ficar presa durante a leitura.
+fn copiar_sonda_ativa(estado: &EstadoApp) -> Option<(String, RegistroSondaAtiva)> {
+    bloquear(&estado.sonda)
+        .as_ref()
+        .map(|ativa| (ativa.raiz.clone(), ativa.registro.clone()))
+}
+
+/// Trabalho de disco fora da thread async, com limite de tempo. `None` se estourar ou falhar.
+async fn com_limite<T: Send + 'static>(trabalho: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::time::timeout(LIMITE_LEITURA, tauri::async_runtime::spawn_blocking(trabalho))
+        .await
+        .ok()?
+        .ok()
 }
 
 /// Valida a pasta devolvida pelo seletor: absoluta e existente. Não grava nada.
@@ -571,6 +685,22 @@ pub async fn drive_procurar(estado: State<'_, EstadoApp>) -> Result<SituacaoDriv
         ),
     };
 
+    let pastas = match localizacao.raiz_efetiva.clone() {
+        Some(efetiva) => com_limite(move || montar_pastas(&efetiva))
+            .await
+            .unwrap_or_else(|| {
+                pastas_desconhecidas("A leitura não terminou a tempo (unidade lenta).")
+            }),
+        None => pastas_desconhecidas("Sem pasta Meu Drive legível."),
+    };
+    let resultado_sonda = match copiar_sonda_ativa(&estado) {
+        Some((raiz, registro)) => com_limite(move || avaliar_sonda(&raiz, &registro).ok())
+            .await
+            .flatten()
+            .map(|resultado| montar_resultado_sonda(&resultado)),
+        None => None,
+    };
+
     Ok(SituacaoDriveDto {
         versao_contrato: VERSAO_CONTRATO,
         raiz_salva: salva,
@@ -579,6 +709,8 @@ pub async fn drive_procurar(estado: State<'_, EstadoApp>) -> Result<SituacaoDriv
         candidatas: localizacao.candidatas.iter().map(montar_candidata).collect(),
         ultimo_sync,
         sonda: sonda_dto(&estado),
+        resultado_sonda,
+        pastas,
         aviso: Some(aviso),
     })
 }
@@ -633,20 +765,9 @@ pub async fn drive_emitir_sonda(estado: State<'_, EstadoApp>) -> Result<SondaAti
         .ok_or_else(|| ErroComando::new(CodigoErro::RaizNaoConfigurada, MENSAGEM_SEM_RAIZ_SONDA))?;
     let guarda = Arc::clone(&estado.sonda);
 
-    let resultado = tauri::async_runtime::spawn_blocking(move || -> Result<SondaAtivaDto, ErroComando> {
-        let mut sonda = SondaDrive::new(Path::new(&raiz), Arc::new(RelogioSistema))
-            .map_err(erro_emitir_sonda)?;
-        let registro = sonda
-            .emitir_pedido(PRAZO_SONDA, None, None)
-            .map_err(erro_emitir_sonda)?;
-        let dto = montar_sonda_ativa(&registro);
-        *bloquear(&guarda) = Some(SondaAtiva { raiz, sonda, registro });
-        Ok(dto)
-    })
-    .await
-    .map_err(|_| ErroComando::falha(MENSAGEM_FALHA_GERAL))?;
-
-    resultado
+    tauri::async_runtime::spawn_blocking(move || emitir_nova_sonda(raiz, &guarda))
+        .await
+        .map_err(|_| ErroComando::falha(MENSAGEM_FALHA_GERAL))?
 }
 
 /// Lê a resposta da VM para a sonda ativa. Só lê; nunca apaga nem reescreve nada.
@@ -655,17 +776,12 @@ pub async fn drive_verificar_sonda(
     estado: State<'_, EstadoApp>,
 ) -> Result<ResultadoSondaDto, ErroComando> {
     let _trava = trava_drive(&estado)?;
-    let guarda = Arc::clone(&estado.sonda);
+    let (raiz, registro) = copiar_sonda_ativa(&estado)
+        .ok_or_else(|| ErroComando::new(CodigoErro::SondaAusente, MENSAGEM_SONDA_AUSENTE))?;
 
-    let resultado = tauri::async_runtime::spawn_blocking(move || -> Result<ResultadoSondaDrive, ErroComando> {
-        let trava = bloquear(&guarda);
-        let ativa = trava
-            .as_ref()
-            .ok_or_else(|| ErroComando::new(CodigoErro::SondaAusente, MENSAGEM_SONDA_AUSENTE))?;
-        Ok(ativa.sonda.verificar_resposta(&ativa.registro))
-    })
-    .await
-    .map_err(|_| ErroComando::falha(MENSAGEM_FALHA_GERAL))??;
+    let resultado = tauri::async_runtime::spawn_blocking(move || avaliar_sonda(&raiz, &registro))
+        .await
+        .map_err(|_| ErroComando::falha(MENSAGEM_FALHA_GERAL))??;
 
     Ok(montar_resultado_sonda(&resultado))
 }
@@ -1059,6 +1175,8 @@ mod testes {
             candidatas: Vec::new(),
             ultimo_sync: None,
             sonda: None,
+            resultado_sonda: None,
+            pastas: pastas_desconhecidas("z"),
             aviso: None,
         };
 
@@ -1070,6 +1188,9 @@ mod testes {
         assert_eq!(json["cliente"]["execucao"], "parado");
         assert_eq!(json["raiz"]["raizEscolhidaAusente"], false);
         assert_eq!(json["candidatas"], serde_json::json!([]));
+        assert_eq!(json["pastas"][0]["destino"], "openCodeWorkspace");
+        assert_eq!(json["pastas"][0]["disponibilidade"], "desconhecida");
+        assert!(json["resultadoSonda"].is_null());
     }
 
     #[test]
@@ -1087,6 +1208,60 @@ mod testes {
         assert_eq!(json["estado"], "semRetorno");
         assert_eq!(json["motivoRejeicao"], serde_json::Value::Null);
         assert_eq!(json["aviso"]["nivel"], "atencao");
+    }
+
+    #[test]
+    fn pastas_tem_uma_entrada_por_destino_sem_a_raiz_e_nada_e_criado() {
+        let pasta = TempDir::new().unwrap();
+        let logs = pasta.path().join("opencode-glimmer-colab").join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+
+        let pastas = montar_pastas(pasta.path());
+
+        assert_eq!(pastas.len(), 7);
+        for item in pastas {
+            let esperado = if item.destino == DestinoPastaDrive::OpenCodeLogs {
+                DisponibilidadeLocalArquivo::DisponivelLocalmente
+            } else {
+                DisponibilidadeLocalArquivo::Ausente
+            };
+            assert_eq!(item.disponibilidade, esperado, "{:?}", item.destino);
+        }
+        assert!(!pasta.path().join("midia-av1").exists());
+    }
+
+    #[test]
+    fn nova_sonda_apaga_a_anterior_e_reinicio_da_vm_derruba_a_confirmacao() {
+        let pasta = TempDir::new().unwrap();
+        let raiz = texto_do_caminho(pasta.path());
+        let guarda = std::sync::Mutex::new(None);
+
+        let primeira = emitir_nova_sonda(raiz.clone(), &guarda).unwrap();
+        let antigo = bloquear(&guarda).as_ref().unwrap().registro.clone();
+        std::fs::write(&antigo.caminho_resposta, "{}").unwrap();
+        let segunda = emitir_nova_sonda(raiz.clone(), &guarda).unwrap();
+
+        assert_ne!(primeira.id, segunda.id);
+        assert!(!antigo.caminho_pedido.exists());
+        assert!(!antigo.caminho_resposta.exists());
+
+        let registro = bloquear(&guarda).as_ref().unwrap().registro.clone();
+        let resposta = format!(
+            r#"{{"id":"{}","geracao":"g1","sha256":"{}","respondido_em":"2026-12-20T12:00:00Z"}}"#,
+            registro.pedido.id, registro.sha256_pedido
+        );
+        std::fs::write(&registro.caminho_resposta, resposta).unwrap();
+        let avaliar = || avaliar_sonda(&raiz, &registro).unwrap().estado;
+        assert_eq!(avaliar(), EstadoSondaDrive::Confirmada);
+
+        let logs = pasta.path().join("opencode-glimmer-colab").join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(
+            logs.join(ultimo_sync::NOME_ARQUIVO),
+            r#"{"quando":"2026-12-20T13:00:00Z","resultado":"ok","geracao":"g2"}"#,
+        )
+        .unwrap();
+        assert_eq!(avaliar(), EstadoSondaDrive::SessaoAnterior);
     }
 
     #[test]

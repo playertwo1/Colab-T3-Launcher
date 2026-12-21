@@ -27,7 +27,7 @@ export type ExecucaoDrive = (typeof EXECUCOES_DRIVE)[number];
 export const ESTADOS_ULTIMO_SYNC = ['ok', 'ausente', 'parcial', 'erro'] as const;
 export type EstadoUltimoSync = (typeof ESTADOS_ULTIMO_SYNC)[number];
 
-export const ESTADOS_SONDA_DRIVE = ['aguardando', 'confirmada', 'semRetorno', 'rejeitada'] as const;
+export const ESTADOS_SONDA_DRIVE = ['aguardando', 'confirmada', 'semRetorno', 'rejeitada', 'sessaoAnterior'] as const;
 export type EstadoSondaDrive = (typeof ESTADOS_SONDA_DRIVE)[number];
 
 /** Pastas que a interface pode pedir para abrir. `raiz` é a própria pasta Meu Drive. */
@@ -42,6 +42,15 @@ export const DESTINOS_PASTA_DRIVE = [
   'midiaEstado',
 ] as const;
 export type DestinoPastaDrive = (typeof DESTINOS_PASTA_DRIVE)[number];
+
+export const DISPONIBILIDADES_PASTA_DRIVE = [
+  'desconhecida',
+  'somenteNaNuvem',
+  'disponivelLocalmente',
+  'ausente',
+  'erro',
+] as const;
+export type DisponibilidadePastaDrive = (typeof DISPONIBILIDADES_PASTA_DRIVE)[number];
 
 /** Links que a interface pode pedir para abrir. O Rust monta a URL; a interface nunca envia uma. */
 export const DESTINOS_LINK_DRIVE = [
@@ -120,6 +129,13 @@ export interface ResultadoSondaDrive {
   aviso: AvisoPagina;
 }
 
+/** Estado local de uma pasta de atalho (só atributos; não prova envio à nuvem). */
+export interface PastaDrive {
+  destino: DestinoPastaDrive;
+  disponibilidade: DisponibilidadePastaDrive;
+  detalhe: string;
+}
+
 /** Resposta de `drive_procurar`. */
 export interface SituacaoDrive {
   versaoContrato: 1;
@@ -130,6 +146,9 @@ export interface SituacaoDrive {
   candidatas: CandidataDrive[];
   ultimoSync: UltimoSyncDrive | null;
   sonda: SondaAtivaDrive | null;
+  /** Sonda ativa relida agora; nulo sem sonda ou se a leitura não terminou. */
+  resultadoSonda: ResultadoSondaDrive | null;
+  pastas: PastaDrive[];
   aviso: AvisoPagina | null;
 }
 
@@ -240,6 +259,20 @@ export function lerResultadoSondaDrive(valor: unknown): ResultadoSondaDrive {
   };
 }
 
+function lerPastaDrive(valor: unknown, caminho: string): PastaDrive {
+  const registro = lerRegistro(valor, caminho);
+  return {
+    destino: lerOpcao(lerCampo(registro, 'destino', caminho), DESTINOS_PASTA_DRIVE, `${caminho}.destino`, 'destino'),
+    disponibilidade: lerOpcao(
+      lerCampo(registro, 'disponibilidade', caminho),
+      DISPONIBILIDADES_PASTA_DRIVE,
+      `${caminho}.disponibilidade`,
+      'disponibilidade',
+    ),
+    detalhe: lerTexto(registro, 'detalhe', caminho),
+  };
+}
+
 /** Valida a resposta de `drive_procurar`. */
 export function lerSituacaoDrive(valor: unknown): SituacaoDrive {
   const registro = lerRegistro(valor, 'situacao');
@@ -248,6 +281,11 @@ export function lerSituacaoDrive(valor: unknown): SituacaoDrive {
   if (!Array.isArray(candidatas)) {
     throw new ContratoInvalidoError('situacao.candidatas', 'esperada uma lista');
   }
+  const pastas = lerCampo(registro, 'pastas', 'situacao');
+  if (!Array.isArray(pastas)) {
+    throw new ContratoInvalidoError('situacao.pastas', 'esperada uma lista');
+  }
+  const resultadoSonda = lerCampo(registro, 'resultadoSonda', 'situacao');
   return {
     versaoContrato: 1,
     raizSalva: lerTextoOuNulo(registro, 'raizSalva', 'situacao'),
@@ -256,6 +294,8 @@ export function lerSituacaoDrive(valor: unknown): SituacaoDrive {
     candidatas: candidatas.map((item, indice) => lerCandidataDrive(item, `situacao.candidatas[${indice}]`)),
     ultimoSync: lerUltimoSyncOuNulo(registro, 'ultimoSync', 'situacao'),
     sonda: lerSondaOuNula(registro, 'sonda', 'situacao'),
+    resultadoSonda: resultadoSonda === null ? null : lerResultadoSondaDrive(resultadoSonda),
+    pastas: pastas.map((item, indice) => lerPastaDrive(item, `situacao.pastas[${indice}]`)),
     aviso: lerAvisoOuNulo(registro, 'aviso', 'situacao'),
   };
 }

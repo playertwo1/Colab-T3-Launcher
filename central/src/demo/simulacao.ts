@@ -140,6 +140,11 @@ const ERROS_DEMO: Record<string, unknown> = {
   t3code_cancelar_teste: erro('falha', 'Não foi possível cancelar o teste.'),
 };
 
+const AVISO_SESSAO_ANTERIOR = {
+  nivel: 'desconhecido',
+  texto: 'A resposta é de uma sessão anterior da VM. Emita um novo pedido de sonda.',
+} as const;
+
 type Decimal = number | null | 'invalido';
 
 /** Texto digitado em pt-BR (vírgula decimal). Vazio vira `null`; negativo ou inválido vira `'invalido'`. */
@@ -352,7 +357,18 @@ export function criarSimulacao(cenario: Cenario, opcoes: OpcoesSimulacao): Simul
       }
 
       case 'drive_procurar':
-        return vazio ? d.situacaoDriveVazia() : d.situacaoDriveNormal();
+        if (vazio) {
+          return d.situacaoDriveVazia();
+        }
+        if (!estado.sondaEmitida) {
+          return d.situacaoDriveNormal();
+        }
+        // Reler a página depois de confirmar mostra o caso de VM reiniciada (sessão anterior).
+        return {
+          ...d.situacaoDriveNormal(),
+          sonda: d.sondaAtiva(relogio()),
+          resultadoSonda: estado.verificacoesSonda >= 2 ? d.resultadoSonda('sessaoAnterior', AVISO_SESSAO_ANTERIOR) : null,
+        };
       case 'drive_escolher_pasta':
         return d.escolhaPastaDriveNormal();
       case 'drive_emitir_sonda':

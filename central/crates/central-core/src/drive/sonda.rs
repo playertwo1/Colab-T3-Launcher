@@ -14,6 +14,7 @@ use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::destinos::{resolver_destino, DestinoDrive};
+use super::ultimo_sync::RegistroUltimoSync;
 use super::{
     desserializar_sem_caixa, hex_aleatorio, serializar_datetime_stj,
     serializar_datetime_stj_opcional, sha256_hex, texto_sem_bom, Relogio,
@@ -28,6 +29,8 @@ pub enum EstadoSondaDrive {
     Confirmada,
     SemRetorno,
     Rejeitada,
+    /// Resposta correta, mas a VM reiniciou depois dela (ver [`reavaliar_sessao`]).
+    SessaoAnterior,
 }
 
 /// Pedido gravado em `pedido-{id}.json`. Campos e formato de data iguais ao STJ do C#
@@ -352,6 +355,35 @@ impl SondaDrive {
     }
 }
 
+/// Rebaixa uma confirmação quando o último sync é de outra geração e posterior à resposta.
+/// Os dois instantes vêm do relógio da VM. Sem geração ou data, o resultado não muda.
+pub fn reavaliar_sessao(
+    mut resultado: ResultadoSondaDrive,
+    ultimo: Option<&RegistroUltimoSync>,
+) -> ResultadoSondaDrive {
+    let anterior = resultado.estado == EstadoSondaDrive::Confirmada
+        && resultado
+            .resposta
+            .as_ref()
+            .zip(ultimo)
+            .is_some_and(|(resposta, sync)| {
+                !vazio(resposta.geracao.as_deref())
+                    && !vazio(sync.geracao.as_deref())
+                    && resposta.geracao != sync.geracao
+                    && resposta
+                        .respondido_em
+                        .zip(sync.quando)
+                        .is_some_and(|(respondido, quando)| quando > respondido)
+            });
+    if anterior {
+        resultado.estado = EstadoSondaDrive::SessaoAnterior;
+        resultado.mensagem = "A resposta é de uma sessão anterior da VM, que reiniciou depois dela. \
+                              Emita um novo pedido de sonda."
+            .to_owned();
+    }
+    resultado
+}
+
 /// ID novo no formato `sonda-` + 32 hex: 16 bytes aleatórios, como `Guid.NewGuid():N` do C#.
 pub fn gerar_id() -> io::Result<String> {
     Ok(format!("sonda-{}", hex_aleatorio(16)?))
@@ -478,6 +510,51 @@ mod testes {
         // Limpa somente os próprios arquivos (2 pedidos + 2 respostas).
         assert_eq!(sonda.limpar_proprios_arquivos(), 4);
         assert!(alheio.is_file());
+    }
+
+    #[test]
+    fn confirmacao_vira_sessao_anterior_so_com_outra_geracao_e_sync_posterior() {
+        let respondido = Utc
+            .with_ymd_and_hms(2026, 12, 20, 12, 0, 0)
+            .unwrap()
+            .fixed_offset();
+        let depois = Some(respondido + CronoDuracao::seconds(1));
+        let avaliar = |estado, geracao: Option<&str>, do_sync: Option<&str>, quando| {
+            let resultado = ResultadoSondaDrive {
+                estado,
+                id: "s".into(),
+                motivo_rejeicao: None,
+                resposta: Some(RespostaSondaDrive {
+                    id: Some("s".into()),
+                    geracao: geracao.map(str::to_owned),
+                    sha256: Some("a".into()),
+                    respondido_em: Some(respondido),
+                }),
+                mensagem: String::new(),
+            };
+            let sync = RegistroUltimoSync {
+                quando,
+                motivo: None,
+                resultado: None,
+                geracao: do_sync.map(str::to_owned),
+                detalhe: None,
+            };
+            reavaliar_sessao(resultado, Some(&sync)).estado
+        };
+        use EstadoSondaDrive as E;
+
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), Some("g2"), depois), E::SessaoAnterior);
+        // Mesma geração, sync anterior ou no mesmo instante, ou dado ausente: não muda.
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), Some("g1"), depois), E::Confirmada);
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), Some("g2"), Some(respondido)), E::Confirmada);
+        let antes = Some(respondido - CronoDuracao::seconds(1));
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), Some("g2"), antes), E::Confirmada);
+        assert_eq!(avaliar(E::Confirmada, None, Some("g2"), depois), E::Confirmada);
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), None, depois), E::Confirmada);
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), Some(" "), depois), E::Confirmada);
+        assert_eq!(avaliar(E::Confirmada, Some("g1"), Some("g2"), None), E::Confirmada);
+        // Só uma confirmação pode ser rebaixada.
+        assert_eq!(avaliar(E::Rejeitada, Some("g1"), Some("g2"), depois), E::Rejeitada);
     }
 
     fn gravar_resposta(ativa: &RegistroSondaAtiva, resposta: &RespostaSondaDrive) {

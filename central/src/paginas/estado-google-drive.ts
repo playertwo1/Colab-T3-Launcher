@@ -13,9 +13,11 @@ import type {
   AvisoPagina,
   DestinoLinkDrive,
   DestinoPastaDrive,
+  DisponibilidadePastaDrive,
   EscolhaPastaDrive,
   EstadoSondaDrive,
   NivelItem,
+  PastaDrive,
   ResultadoSondaDrive,
   SituacaoDrive,
   SondaAtivaDrive,
@@ -39,6 +41,38 @@ export const TEXTO_ORIENTACAO_STREAMING =
 
 export const TEXTO_PASTAS_SO_EXISTENTES =
   'As pastas só são abertas se já existirem. O aplicativo não cria nem apaga pastas do usuário.';
+
+export const TEXTO_ESTADO_PASTAS =
+  '"Encontrada" quer dizer que a pasta aparece neste PC. Não prova que o conteúdo já subiu ou já baixou.';
+
+const APRESENTACAO_PASTA: Record<DisponibilidadePastaDrive, { rotulo: string; nivel: NivelItem }> = {
+  disponivelLocalmente: { rotulo: 'Encontrada', nivel: 'ok' },
+  somenteNaNuvem: { rotulo: 'Encontrada, só na nuvem', nivel: 'ok' },
+  ausente: { rotulo: 'Ausente', nivel: 'atencao' },
+  desconhecida: { rotulo: 'Desconhecida', nivel: 'desconhecido' },
+  erro: { rotulo: 'Erro na leitura', nivel: 'erro' },
+};
+
+export interface PastaApresentada {
+  rotulo: string;
+  nivel: NivelItem;
+  detalhe: string;
+  /** O motivo fica visível quando o rótulo sozinho não explica (desconhecida ou erro). */
+  mostrarDetalhe: boolean;
+}
+
+/** Estado de uma pasta de atalho. `null` para a raiz ou antes da primeira leitura. */
+export function pastaApresentada(pastas: PastaDrive[] | undefined, destino: DestinoPastaDrive): PastaApresentada | null {
+  const pasta = pastas?.find((item) => item.destino === destino);
+  if (!pasta) {
+    return null;
+  }
+  return {
+    ...APRESENTACAO_PASTA[pasta.disponibilidade],
+    detalhe: pasta.detalhe,
+    mostrarDetalhe: pasta.disponibilidade === 'desconhecida' || pasta.disponibilidade === 'erro',
+  };
+}
 
 /** Ação que pode falhar nesta página. "Tentar de novo" repete exatamente esta ação. */
 export type AcaoDrive =
@@ -98,8 +132,8 @@ export function reduzirDrive(estado: EstadoPaginaDrive, acao: AcaoPaginaDrive): 
         ...estado,
         situacao: acao.situacao,
         sonda: acao.situacao.sonda,
-        // Só mantém o resultado da sonda se ela for a mesma; outra sonda começa sem resposta.
-        resultadoSonda: estado.sonda?.id === acao.situacao.sonda?.id ? estado.resultadoSonda : null,
+        // Vale a releitura de agora: uma "confirmada" antiga não sobrevive ao reinício da VM.
+        resultadoSonda: acao.situacao.resultadoSonda ?? null,
         aviso: acao.situacao.aviso,
         erro: null,
       };
@@ -110,7 +144,10 @@ export function reduzirDrive(estado: EstadoPaginaDrive, acao: AcaoPaginaDrive): 
     case 'resultadoSonda':
       return { ...estado, resultadoSonda: acao.resultado, aviso: acao.resultado.aviso };
     case 'erro':
-      return { ...estado, erro: acao.erro };
+      // A emissão apaga a sonda anterior antes de gravar: se falhou, ela não pode continuar na tela.
+      return acao.erro.acao.tipo === 'emitir'
+        ? { ...estado, erro: acao.erro, sonda: null, resultadoSonda: null, aviso: null }
+        : { ...estado, erro: acao.erro };
   }
 }
 
@@ -119,10 +156,15 @@ export function temRaizEfetiva(estado: EstadoPaginaDrive): boolean {
   return estado.situacao?.raiz.raizEfetiva !== null && estado.situacao?.raiz.raizEfetiva !== undefined;
 }
 
+function temRaizSalva(estado: EstadoPaginaDrive): boolean {
+  return Boolean(estado.situacao?.raizSalva);
+}
+
 /** Motivo mostrado quando um botão depende da pasta Meu Drive. `null` quando há pasta. */
 export function motivoSemRaiz(estado: EstadoPaginaDrive): string | null {
   if (temRaizEfetiva(estado)) {
-    return null;
+    // O Rust só abre pastas e emite sonda na pasta salva: uma achada sozinha ainda precisa da escolha.
+    return temRaizSalva(estado) ? null : 'Pasta encontrada, mas ainda não salva. Escolha a pasta para liberar estes botões.';
   }
   if (estado.situacao === null) {
     return 'Procure a pasta Meu Drive antes. Ainda não há leitura do Google Drive.';
@@ -135,7 +177,7 @@ export function ocupadoDrive(estado: EstadoPaginaDrive): boolean {
 }
 
 export function podeEmitirSonda(estado: EstadoPaginaDrive): boolean {
-  return !ocupadoDrive(estado) && temRaizEfetiva(estado);
+  return !ocupadoDrive(estado) && temRaizEfetiva(estado) && temRaizSalva(estado);
 }
 
 export function podeVerificarSonda(estado: EstadoPaginaDrive): boolean {
@@ -143,7 +185,7 @@ export function podeVerificarSonda(estado: EstadoPaginaDrive): boolean {
 }
 
 export function podeAbrirPasta(estado: EstadoPaginaDrive): boolean {
-  return !ocupadoDrive(estado) && temRaizEfetiva(estado);
+  return !ocupadoDrive(estado) && temRaizEfetiva(estado) && temRaizSalva(estado);
 }
 
 export function podeUsarCandidata(estado: EstadoPaginaDrive, candidata: CandidataDrive): boolean {
@@ -161,6 +203,7 @@ const ROTULO_SONDA: Record<EstadoSondaDrive, { rotulo: string; nivel: NivelItem 
   confirmada: { rotulo: 'Confirmada', nivel: 'ok' },
   semRetorno: { rotulo: 'Sem retorno', nivel: 'desconhecido' },
   rejeitada: { rotulo: 'Rejeitada', nivel: 'erro' },
+  sessaoAnterior: { rotulo: 'Sessão anterior da VM', nivel: 'desconhecido' },
 };
 
 /** Estado da sonda com prazo. Sem sonda, o estado é desconhecido e nada é inventado. */
@@ -178,7 +221,9 @@ export function sondaApresentada(sonda: SondaAtivaDrive | null, resultado: Resul
   }
   const { rotulo, nivel } = ROTULO_SONDA[resultado.estado];
   const motivo = resultado.motivoRejeicao ? ` Motivo: ${resultado.motivoRejeicao}.` : '';
-  return { rotulo, nivel, detalhe: `${resultado.mensagem}${motivo} ${prazo}` };
+  // O prazo de um pedido de outra sessão não interessa mais.
+  const sufixo = resultado.estado === 'sessaoAnterior' ? '' : ` ${prazo}`;
+  return { rotulo, nivel, detalhe: `${resultado.mensagem}${motivo}${sufixo}` };
 }
 
 /** Lista de origem da pasta Meu Drive: escolhida pela pessoa, achada sozinha, ou ausente. */

@@ -9,6 +9,8 @@ import {
   motivoSemRaiz,
   oferecerEscolherPasta,
   origemRaiz,
+  pastaApresentada,
+  podeAbrirPasta,
   podeEmitirSonda,
   podeVerificarSonda,
   reduzirDrive,
@@ -38,11 +40,14 @@ const situacaoSemRaiz: SituacaoDrive = {
   ],
   ultimoSync: null,
   sonda: null,
+  resultadoSonda: null,
+  pastas: [],
   aviso: { nivel: 'atencao', texto: 'Nenhuma pasta Meu Drive encontrada.' },
 };
 
 const situacaoComRaiz: SituacaoDrive = {
   ...situacaoSemRaiz,
+  raizSalva: 'D:\\Meu Drive',
   raiz: {
     raizEfetiva: 'D:\\Meu Drive',
     escolhaUsuarioPrevaleceu: true,
@@ -104,20 +109,31 @@ describe('redutor da página Google Drive', () => {
     expect(proximo.sonda?.id).toBe('sonda-1');
   });
 
-  it('o resultado da sonda some quando a sonda da situação nova é outra', () => {
+  it('o resultado da sonda é o da releitura: confirmação antiga não sobrevive', () => {
     const comResultado = comEstado({
       situacao: situacaoComRaiz,
       sonda: situacaoComRaiz.sonda,
       resultadoSonda: resultadoConfirmada,
     });
-    const outra = reduzirDrive(comResultado, {
+    const anterior: ResultadoSondaDrive = { ...resultadoConfirmada, estado: 'sessaoAnterior' };
+    const semLeitura = reduzirDrive(comResultado, { tipo: 'situacao', situacao: situacaoComRaiz });
+    const relida = reduzirDrive(comResultado, {
       tipo: 'situacao',
-      situacao: { ...situacaoComRaiz, sonda: { id: 'sonda-2', prazoLimiteUtc: '2026-12-20T13:00:00Z' } },
+      situacao: { ...situacaoComRaiz, resultadoSonda: anterior },
     });
-    const mesma = reduzirDrive(comResultado, { tipo: 'situacao', situacao: situacaoComRaiz });
 
-    expect(outra.resultadoSonda).toBeNull();
-    expect(mesma.resultadoSonda).toBe(resultadoConfirmada);
+    expect(semLeitura.resultadoSonda).toBeNull();
+    expect(relida.resultadoSonda).toBe(anterior);
+  });
+
+  it('falha ao emitir tira da tela a sonda anterior, já apagada', () => {
+    const proximo = reduzirDrive(
+      comEstado({ sonda: situacaoComRaiz.sonda, resultadoSonda: resultadoConfirmada }),
+      { tipo: 'erro', erro: { mensagem: 'x', acao: { tipo: 'emitir' } } },
+    );
+
+    expect(proximo.sonda).toBeNull();
+    expect(proximo.resultadoSonda).toBeNull();
   });
 
   it('emitir a sonda grava a nova e limpa a resposta anterior', () => {
@@ -162,6 +178,14 @@ describe('habilitação e motivos', () => {
     expect(podeEmitirSonda(semSonda)).toBe(true);
     expect(podeVerificarSonda(semSonda)).toBe(false);
     expect(podeVerificarSonda(comSonda)).toBe(true);
+  });
+
+  it('pasta achada sozinha e não salva não libera botões que o Rust recusaria', () => {
+    const naoSalva = comEstado({ situacao: { ...situacaoComRaiz, raizSalva: null } });
+
+    expect(podeEmitirSonda(naoSalva)).toBe(false);
+    expect(podeAbrirPasta(naoSalva)).toBe(false);
+    expect(motivoSemRaiz(naoSalva)).toContain('ainda não salva');
   });
 
   it('operação em curso desabilita tudo que depende de operação', () => {
@@ -243,6 +267,34 @@ describe('apresentação', () => {
 
     expect(apresentada.nivel).toBe('erro');
     expect(apresentada.detalhe).toContain('Motivo: hash diferente.');
+  });
+});
+
+describe('sessão anterior e estado das pastas', () => {
+  it('sessão anterior não é confirmada e não mostra o prazo vencido', () => {
+    const vista = sondaApresentada(situacaoComRaiz.sonda, {
+      ...resultadoConfirmada,
+      estado: 'sessaoAnterior',
+      mensagem: 'Emita um novo pedido de sonda.',
+    });
+
+    expect(vista).toEqual({
+      rotulo: 'Sessão anterior da VM',
+      nivel: 'desconhecido',
+      detalhe: 'Emita um novo pedido de sonda.',
+    });
+  });
+
+  it('cada pasta mostra o rótulo; o motivo só fica visível quando é desconhecida ou erro', () => {
+    const pastas: SituacaoDrive['pastas'] = [
+      { destino: 'openCodeLogs', disponibilidade: 'disponivelLocalmente', detalhe: 'a' },
+      { destino: 'midiaEstado', disponibilidade: 'desconhecida', detalhe: 'b' },
+    ];
+
+    expect(pastaApresentada(pastas, 'openCodeLogs')).toMatchObject({ rotulo: 'Encontrada', mostrarDetalhe: false });
+    expect(pastaApresentada(pastas, 'midiaEstado')).toMatchObject({ rotulo: 'Desconhecida', mostrarDetalhe: true });
+    expect(pastaApresentada(pastas, 'raiz')).toBeNull();
+    expect(pastaApresentada(undefined, 'openCodeLogs')).toBeNull();
   });
 });
 

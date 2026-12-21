@@ -22,6 +22,7 @@ import {
   detalheRaizDrive,
   ocupadoDrive,
   oferecerEscolherPasta,
+  pastaApresentada,
   podeAbrirPasta,
   podeEmitirSonda,
   podeVerificarSonda,
@@ -31,6 +32,7 @@ import {
   TEXTO_SEM_REGISTRO_SYNC,
   textoUltimoSync,
   sondaApresentada,
+  TEXTO_ESTADO_PASTAS,
   TEXTO_ORIENTACAO_STREAMING,
   TEXTO_PASTAS_SO_EXISTENTES,
   TITULOS_DESTINO_PASTA,
@@ -289,25 +291,37 @@ export function PaginaGoogleDrive() {
         <h2 id="titulo-pastas-drive" className="text-base font-semibold">
           Abrir pastas no Explorador
         </h2>
-        <p className="text-xs text-texto-suave">{TEXTO_PASTAS_SO_EXISTENTES}</p>
+        <p className="text-xs text-texto-suave">
+          {TEXTO_PASTAS_SO_EXISTENTES} {TEXTO_ESTADO_PASTAS}
+        </p>
         {motivoRaiz && <p className="text-xs text-texto-suave">{motivoRaiz}</p>}
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="grid gap-x-2 gap-y-3 md:grid-cols-2">
           {DESTINOS_PASTA_DRIVE.map((destino) => {
             const titulo = TITULOS_DESTINO_PASTA[destino];
             const chave = chaveAcaoDrive({ tipo: 'pasta', destino });
+            const pasta = pastaApresentada(situacao?.pastas, destino);
+            const idEstado = pasta ? `estado-pasta-${destino}` : undefined;
             return (
-              <Botao
-                key={destino}
-                variante="fantasma"
-                className="justify-start"
-                onClick={() => void executar({ tipo: 'pasta', destino })}
-                disabled={!podeAbrirPasta(estado)}
-                aria-label={`Abrir pasta ${titulo} no Explorador de Arquivos`}
-                aria-busy={operacao === chave || undefined}
-              >
-                <FolderOpen aria-hidden="true" className="size-4" />
-                {titulo}
-              </Botao>
+              <div key={destino} className="min-w-0 space-y-1">
+                <Botao
+                  variante="fantasma"
+                  className="w-full justify-start"
+                  onClick={() => void executar({ tipo: 'pasta', destino })}
+                  disabled={!podeAbrirPasta(estado)}
+                  aria-label={`Abrir pasta ${titulo} no Explorador de Arquivos`}
+                  aria-describedby={idEstado}
+                  aria-busy={operacao === chave || undefined}
+                >
+                  <FolderOpen aria-hidden="true" className="size-4" />
+                  {titulo}
+                </Botao>
+                {pasta && (
+                  <p id={idEstado} title={pasta.detalhe} className="px-1 text-xs text-texto-suave">
+                    <EstadoIndicador estado={NIVEL_PARA_ESTADO[pasta.nivel]} rotulo={pasta.rotulo} className="text-xs" />
+                    {pasta.mostrarDetalhe && <span className="ml-2">{pasta.detalhe}</span>}
+                  </p>
+                )}
+              </div>
             );
           })}
         </div>

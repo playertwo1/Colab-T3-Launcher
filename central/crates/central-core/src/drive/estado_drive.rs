@@ -159,7 +159,8 @@ pub struct ProvedorAtributosArquivoSistema;
 
 impl IProvedorAtributosArquivo for ProvedorAtributosArquivoSistema {
     fn existe(&self, caminho: &Path) -> bool {
-        caminho.exists()
+        // Só "não encontrado" é ausência; outro erro segue para `obter_atributos` e vira `Erro`.
+        !matches!(std::fs::metadata(caminho), Err(erro) if erro.kind() == io::ErrorKind::NotFound)
     }
 
     fn obter_atributos(&self, caminho: &Path) -> io::Result<u32> {
@@ -237,6 +238,37 @@ impl InspetorAtributosDrive {
             Err(erro_io) => erro(format!("Não foi possível ler os atributos: {erro_io}")),
         }
     }
+}
+
+/// Estado de uma pasta pelos atributos: nada é aberto, listado, baixado ou criado.
+/// O detalhe nunca afirma que o conteúdo chegou à nuvem: o atributo local não prova isso.
+pub fn inspecionar_pasta(
+    caminho: &Path,
+    provedor: &dyn IProvedorAtributosArquivo,
+) -> (DisponibilidadeLocalArquivo, String) {
+    use DisponibilidadeLocalArquivo as D;
+    let estado = InspetorAtributosDrive::inspecionar(
+        &caminho.to_string_lossy(),
+        provedor,
+        EstadoTransferenciaArquivo::Desconhecido,
+    );
+    let detalhe = match estado.disponibilidade_local {
+        D::DisponivelLocalmente if caminho.is_file() => {
+            return (D::Erro, "Existe um arquivo no lugar desta pasta.".to_owned());
+        }
+        D::DisponivelLocalmente => {
+            // O Drive em streaming apresenta tudo com atributos comuns (conferido em 135.0.1.0).
+            "Pasta encontrada neste PC. Em modo streaming o Windows não informa se o conteúdo já foi \
+             baixado, e isso não prova que ele chegou à nuvem."
+                .to_owned()
+        }
+        D::SomenteNaNuvem => {
+            "Pasta marcada como disponível só na nuvem (nada foi baixado).".to_owned()
+        }
+        D::Ausente => "Pasta não encontrada neste PC. O aplicativo não a cria.".to_owned(),
+        D::Desconhecida | D::Erro => estado.detalhe.unwrap_or_default(),
+    };
+    (estado.disponibilidade_local, detalhe)
 }
 
 fn vazio(texto: Option<&str>) -> bool {
@@ -345,6 +377,30 @@ mod testes {
             DisponibilidadeLocalArquivo::Erro
         );
         assert_eq!(provedor.chamadas.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn pasta_do_disco_e_inspecionada_sem_criar_e_sem_prometer_nuvem() {
+        let base = tempfile::TempDir::new().unwrap();
+        let sistema = ProvedorAtributosArquivoSistema;
+
+        let (estado, detalhe) = inspecionar_pasta(base.path(), &sistema);
+        assert_eq!(estado, DisponibilidadeLocalArquivo::DisponivelLocalmente);
+        assert!(detalhe.contains("não prova"), "{detalhe}");
+
+        let ausente = base.path().join("nao-existe");
+        assert_eq!(
+            inspecionar_pasta(&ausente, &sistema).0,
+            DisponibilidadeLocalArquivo::Ausente
+        );
+        assert!(!ausente.exists());
+
+        let arquivo = base.path().join("arquivo");
+        std::fs::write(&arquivo, "x").unwrap();
+        assert_eq!(
+            inspecionar_pasta(&arquivo, &sistema).0,
+            DisponibilidadeLocalArquivo::Erro
+        );
     }
 
     #[test]

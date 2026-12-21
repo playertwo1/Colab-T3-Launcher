@@ -43,6 +43,8 @@ const drive: SituacaoDrive = {
   candidatas: [],
   ultimoSync: null,
   sonda: null,
+  resultadoSonda: null,
+  pastas: [],
   aviso: null,
 };
 

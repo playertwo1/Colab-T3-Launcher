@@ -1,6 +1,6 @@
 # V2 · Conferir a sincronização
 
-**Não iniciada** · [Índice](../DUAS-VMS.md) · [Decisões](DECISOES.md) · Pré-requisito — CP1.
+**Em validação** · [evidências](../../evidencias/V2.md) · [Índice](../DUAS-VMS.md) · [Decisões](DECISOES.md) · Pré-requisito — CP1.
 
 ![Conferir a sincronização](telas/V2-drive.svg)
 

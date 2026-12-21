@@ -11,10 +11,12 @@ import type {
   RegistroHistoricoConsumo,
   SituacaoConsumo,
 } from '../lib/contratos-consumo';
+import { DESTINOS_PASTA_DRIVE } from '../lib/contratos-drive';
 import type {
   AvisoPagina,
   CandidataDrive,
   EscolhaPastaDrive,
+  PastaDrive,
   ResultadoSondaDrive,
   SituacaoDrive,
   SondaAtivaDrive,
@@ -258,6 +260,24 @@ export function situacaoConsumo(monitorando: boolean, ultima: AtualizacaoConsumo
 
 const SYNC_OK: UltimoSyncDrive = { estado: 'ok', nivel: 'ok', detalhe: 'Último sincronismo há 12 min.' };
 
+function pastasDrive(
+  estados: PastaDrive['disponibilidade'][],
+  motivoDesconhecida = 'A leitura não terminou a tempo (unidade lenta).',
+): PastaDrive[] {
+  const destinos = DESTINOS_PASTA_DRIVE.filter((destino) => destino !== 'raiz');
+  const detalhes: Record<PastaDrive['disponibilidade'], string> = {
+    disponivelLocalmente: 'Pasta encontrada neste PC. Em modo streaming o Windows não informa se o conteúdo já foi baixado, e isso não prova que ele chegou à nuvem.',
+    somenteNaNuvem: 'Pasta marcada como disponível só na nuvem (nada foi baixado).',
+    ausente: 'Pasta não encontrada neste PC. O aplicativo não a cria.',
+    desconhecida: motivoDesconhecida,
+    erro: 'Não foi possível ler os atributos: acesso negado.',
+  };
+  return destinos.map((destino, indice) => {
+    const disponibilidade = estados[indice % estados.length]!;
+    return { destino, disponibilidade, detalhe: detalhes[disponibilidade] };
+  });
+}
+
 export function situacaoDriveNormal(): SituacaoDrive {
   const candidatas: CandidataDrive[] = [
     { caminho: CAMINHO_DRIVE, origem: 'Pasta padrão', acessivel: true, tempoEsgotado: false, detalhe: null },
@@ -268,14 +288,16 @@ export function situacaoDriveNormal(): SituacaoDrive {
     cliente: { instalacao: 'instalado', execucao: 'emExecucao', nivel: 'ok', detalhe: 'Google Drive para computador em execução.' },
     raiz: {
       raizEfetiva: CAMINHO_DRIVE,
-      escolhaUsuarioPrevaleceu: false,
+      escolhaUsuarioPrevaleceu: true,
       raizEscolhidaAusente: false,
       nivel: 'ok',
-      detalhe: 'Pasta encontrada automaticamente.',
+      detalhe: 'Pasta escolhida legível.',
     },
     candidatas,
     ultimoSync: SYNC_OK,
     sonda: null,
+    resultadoSonda: null,
+    pastas: pastasDrive(['disponivelLocalmente', 'somenteNaNuvem', 'disponivelLocalmente', 'disponivelLocalmente', 'ausente', 'erro', 'desconhecida']),
     aviso: null,
   };
 }
@@ -295,6 +317,8 @@ export function situacaoDriveVazia(): SituacaoDrive {
     candidatas: [],
     ultimoSync: null,
     sonda: null,
+    resultadoSonda: null,
+    pastas: pastasDrive(['desconhecida'], 'Sem pasta Meu Drive legível.'),
     aviso: { nivel: 'atencao', texto: 'Escolha a pasta Meu Drive ou instale o Google Drive para computador.' },
   };
 }
@@ -318,7 +342,9 @@ export function resultadoSonda(estado: ResultadoSondaDrive['estado'], aviso: Avi
     estado,
     id: 'sonda-exemplo-001',
     mensagem:
-      estado === 'confirmada'
+      estado === 'sessaoAnterior'
+        ? 'A resposta é de uma sessão anterior da VM, que reiniciou depois dela. Emita um novo pedido de sonda.'
+        : estado === 'confirmada'
         ? 'A VM respondeu pela pasta do Drive.'
         : 'A VM ainda não respondeu. Tente de novo em alguns minutos.',
     motivoRejeicao: null,
