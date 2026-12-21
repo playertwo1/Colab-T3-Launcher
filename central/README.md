@@ -41,7 +41,7 @@ npx vitest run                              # contrato e comando na interface
 - Core portado com testes: processos, escrita atômica, ajustes, analisadores, Drive, VM, consumo
   (histórico e monitor), adaptador colab, sessão e troca de VM, mídia, registro de falhas e diagnóstico.
   Sessão, troca e controle de VM estão ligados a comandos Tauri e à interface (sem teste real que gaste UC).
-- Na interface só falta a página T3 Code, que mostra "Ainda não migrada — use a versão WPF".
+- Todas as páginas do WPF estão ligadas na interface Rust.
 - O instalador NSIS com WebView2 offline está configurado, mas não foi gerado nesta fase.
 - Sem permissões de shell nem plugins: a janela só chama os comandos listados em `src-tauri/build.rs`
   e escuta os eventos de consumo, VM, troca e fechamento da janela.

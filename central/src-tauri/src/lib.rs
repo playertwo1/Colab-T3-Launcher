@@ -11,6 +11,7 @@ mod janela;
 mod launcher;
 mod paginas_vm;
 mod sessao;
+mod t3code;
 mod vm_controle;
 
 use central_core::processos::ExecutorProcesso;
@@ -41,6 +42,7 @@ pub fn run() {
             let estado = EstadoApp::carregar(pasta_local)?.com_launcher(launcher);
             estado.definir_app(app.handle().clone());
             app.manage(estado);
+            app.manage(t3code::EstadoTesteT3::default());
             Ok(())
         })
         .on_window_event(|janela, evento| {
@@ -89,6 +91,9 @@ pub fn run() {
             comandos_vm::troca_retomar,
             comandos_vm::troca_cancelar,
             comandos_vm::janela_decidir_fechamento,
+            t3code::t3code_info,
+            t3code::t3code_testar,
+            t3code::t3code_cancelar_teste,
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a Central Colab");

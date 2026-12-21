@@ -31,7 +31,7 @@ export const PAGINAS = [
   { slug: 'consumo', nome: 'Consumo', icone: Gauge, migrada: true, grupo: 'principal' },
   { slug: 'opencode', nome: 'OpenCode', icone: Bot, migrada: true, grupo: 'principal' },
   { slug: 'midia-av1', nome: 'Mídia AV1', icone: Film, migrada: true, grupo: 'principal' },
-  { slug: 't3-code', nome: 'T3 Code', icone: Layers, migrada: false, grupo: 'principal' },
+  { slug: 't3-code', nome: 'T3 Code', icone: Layers, migrada: true, grupo: 'principal' },
   { slug: 'diagnostico', nome: 'Diagnóstico', icone: Stethoscope, migrada: true, grupo: 'principal' },
   { slug: 'compatibilidade', nome: 'Compatibilidade', icone: ShieldCheck, migrada: true, grupo: 'rodape' },
   { slug: 'configuracoes', nome: 'Configurações', icone: Settings, migrada: true, grupo: 'rodape' },

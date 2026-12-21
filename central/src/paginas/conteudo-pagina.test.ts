@@ -15,8 +15,8 @@ describe('conteudoDaPagina', () => {
     expect(conteudoDaPagina('compatibilidade')).toBe('compatibilidade');
   });
 
-  it('páginas ainda não portadas caem no aviso de versão WPF', () => {
-    expect(conteudoDaPagina('t3-code')).toBe('nao-migrada');
+  it('o T3 Code tem conteúdo próprio (página portada)', () => {
+    expect(conteudoDaPagina('t3-code')).toBe('t3-code');
   });
 
   it('toda página marcada como migrada tem conteúdo próprio', () => {

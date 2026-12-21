@@ -34,6 +34,9 @@ fn main() {
                 "troca_retomar",
                 "troca_cancelar",
                 "janela_decidir_fechamento",
+                "t3code_info",
+                "t3code_testar",
+                "t3code_cancelar_teste",
             ]),
         ),
     )

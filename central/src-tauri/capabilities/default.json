@@ -35,6 +35,9 @@
     "allow-troca-retomar",
     "allow-troca-cancelar",
     "allow-janela-decidir-fechamento",
+    "allow-t3code-info",
+    "allow-t3code-testar",
+    "allow-t3code-cancelar-teste",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

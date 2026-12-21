@@ -13,6 +13,7 @@ export type ConteudoPaginaId =
   | 'google-drive'
   | 'opencode'
   | 'midia-av1'
+  | 't3-code'
   | 'nao-migrada';
 
 const CONTEUDO_POR_SLUG: Partial<Record<SlugPagina, ConteudoPaginaId>> = {
@@ -25,6 +26,7 @@ const CONTEUDO_POR_SLUG: Partial<Record<SlugPagina, ConteudoPaginaId>> = {
   'google-drive': 'google-drive',
   opencode: 'opencode',
   'midia-av1': 'midia-av1',
+  't3-code': 't3-code',
 };
 
 /** Páginas sem portagem (ou ainda não listadas acima) mostram o aviso de "use a versão WPF". */

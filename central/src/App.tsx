@@ -13,6 +13,7 @@ import { PaginaMidia } from './paginas/PaginaMidia';
 import { PaginaOpenCode } from './paginas/PaginaOpenCode';
 import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
 import { PaginaSessao } from './paginas/PaginaSessao';
+import { PaginaT3Code } from './paginas/PaginaT3Code';
 import { PaginaVisaoGeral } from './paginas/PaginaVisaoGeral';
 import { DialogoFechamentoJanela } from './paginas/DialogoFechamentoJanela';
 
@@ -42,6 +43,8 @@ function ConteudoPagina({ slug }: { slug: SlugPagina }) {
       return <PaginaOpenCode />;
     case 'midia-av1':
       return <PaginaMidia />;
+    case 't3-code':
+      return <PaginaT3Code />;
     case 'nao-migrada':
       return <PaginaNaoMigrada nome={pagina.nome} />;
   }
