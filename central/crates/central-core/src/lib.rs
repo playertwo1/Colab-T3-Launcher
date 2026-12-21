@@ -1,15 +1,21 @@
 //! Domínio puro da Central Colab.
 //!
 //! Não depende de Tauri nem de WebView: os testes rodam com `cargo test`.
-//! O acesso ao sistema (processos, arquivos, variáveis de ambiente) passa pelo
-//! trait [`Sistema`], que a camada Tauri implementa de verdade e os testes falsificam.
+//! Processos passam por [`processos::ExecutorAssincrono`] (falso em `processos::falso`);
+//! arquivos e variáveis de ambiente, pelo trait [`Sistema`].
 
+pub mod adaptador;
 pub mod ajustes;
 pub mod analisadores;
 pub mod arquivo;
+pub mod consumo;
 pub mod diagnostico;
+pub mod drive;
 pub mod estado;
+pub mod midia;
 pub mod processos;
+pub mod registro_falhas;
+pub mod vm;
 pub mod sistema;
 
 pub use diagnostico::{
@@ -17,4 +23,4 @@ pub use diagnostico::{
     VERSAO_CONTRATO,
 };
 pub use estado::EstadoItem;
-pub use sistema::{EstadoProcesso, RequisicaoProcesso, ResultadoProcesso, Sistema};
+pub use sistema::Sistema;

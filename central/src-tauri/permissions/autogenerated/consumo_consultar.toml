@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-consumo-consultar"
+description = "Enables the consumo_consultar command without any pre-configured scope."
+commands.allow = ["consumo_consultar"]
+
+[[permission]]
+identifier = "deny-consumo-consultar"
+description = "Denies the consumo_consultar command without any pre-configured scope."
+commands.deny = ["consumo_consultar"]

@@ -239,9 +239,11 @@ Tarefas do MCP: `<raiz>\opencode-glimmer-colab\tarefas\{id}.pedido.json` e `{id}
 | `raiz_drive` | string ou null | null | Escolhido pelo usuário; nunca trocado sozinho (teste `LocalizadorDrive_DriveAusente…`) |
 | `notebook_opencode` | string ou null | null | URL https ou ID |
 | `notebook_midia` | string ou null | null | URL https ou ID |
-| `alertas_consumo` | objeto | `ativos=false` | `ativos` bool, `saldo_minimo` decimal ou null, `taxa_horaria_maxima` decimal ou null |
+| `alertas_consumo` | objeto | `ativos=true` | `ativos` bool, `saldo_minimo` decimal ou null, `taxa_horaria_maxima` decimal ou null (`AlertasConsumoAjustes.Ativos = true`, `AjustesUsuario.cs:9`) |
 | `intervalo_consulta_segundos` | int | 30 | mínimo 5 |
 | (extras) | qualquer | — | Preservados (`JsonExtensionData`); chaves com `senha`, `password`, `token`, `secret`, `segredo`, `apikey`, `api_key`, `credencial`, `credential` são recusadas |
+
+O WPF também grava o campo calculado `"IntervaloConsulta": "HH:MM:SS"` (propriedade `AjustesUsuario.IntervaloConsulta`, `AjustesUsuario.cs:50`, igual a `max(5 s; intervalo_consulta_segundos)`); o leitor deve aceitar esse campo sem tratá-lo como fonte de verdade.
 
 Corrompido: renomeado para `ajustes.corrompido-{yyyyMMdd-HHmmssfff}[-n].json`; retorna padrão com aviso.
 
@@ -315,11 +317,12 @@ Corrompido: renomeado para `ajustes.corrompido-{yyyyMMdd-HHmmssfff}[-n].json`; r
 
 ### 3.5 `falhas.log` — formato
 
-Linha de texto UTF-8: `<instante> <tipo da exceção>` seguida de pilha. **Não grava a mensagem** da exceção (`RegistroFalhas.cs`). Exemplo sintético:
+Texto UTF-8 sem BOM, CRLF, uma entrada por bloco terminada por linha vazia (`RegistroFalhas.cs:59-93`). Cabeçalho `[instante] origem=<origem>`, depois `  excecao[n]=<tipo>` para cada exceção interna e a pilha recuada 4 espaços (ou `    (sem pilha disponível)`); sem exceção, `  excecao=desconhecida`. **Não grava a mensagem** da exceção. Exemplo sintético:
 
 ```
-2026-05-10T14:10:00-03:00 System.InvalidOperationException
-   em CentralColab.App.Paginas.ExemploViewModel.Metodo() ...
+[2026-05-10T14:10:00.0000000-03:00] origem=Pagina.Atualizar
+  excecao[0]=System.InvalidOperationException
+    em CentralColab.App.Paginas.ExemploViewModel.Metodo() ...
 ```
 
 ### 3.6 `vm.json` (OpenCode e Mídia) — campos

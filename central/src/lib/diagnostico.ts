@@ -1,13 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { lerConsultaDiagnostico, type ConsultaDiagnostico } from './contratos';
+import { ErroComando, mensagemDeErroComando } from './comando';
 
-/** Falha reportada pelo Rust (validação de argumento ou erro da consulta). */
-export class ErroComando extends Error {
-  constructor(mensagem: string) {
-    super(mensagem);
-    this.name = 'ErroComando';
-  }
-}
+export { ErroComando };
 
 const MENSAGEM_PADRAO = 'A Central não conseguiu concluir a consulta. Tente de novo.';
 
@@ -17,7 +12,7 @@ export async function consultarDiagnostico(distro?: string): Promise<ConsultaDia
   try {
     bruto = await invoke<unknown>('diagnostico_consultar', distro === undefined ? {} : { distro });
   } catch (erro: unknown) {
-    throw new ErroComando(typeof erro === 'string' && erro.trim() !== '' ? erro : MENSAGEM_PADRAO);
+    throw new ErroComando(mensagemDeErroComando(erro, MENSAGEM_PADRAO));
   }
   return lerConsultaDiagnostico(bruto);
 }

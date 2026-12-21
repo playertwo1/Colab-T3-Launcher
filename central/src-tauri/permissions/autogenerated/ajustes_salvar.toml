@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ajustes-salvar"
+description = "Enables the ajustes_salvar command without any pre-configured scope."
+commands.allow = ["ajustes_salvar"]
+
+[[permission]]
+identifier = "deny-ajustes-salvar"
+description = "Denies the ajustes_salvar command without any pre-configured scope."
+commands.deny = ["ajustes_salvar"]

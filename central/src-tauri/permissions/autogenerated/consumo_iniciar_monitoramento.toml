@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-consumo-iniciar-monitoramento"
+description = "Enables the consumo_iniciar_monitoramento command without any pre-configured scope."
+commands.allow = ["consumo_iniciar_monitoramento"]
+
+[[permission]]
+identifier = "deny-consumo-iniciar-monitoramento"
+description = "Denies the consumo_iniciar_monitoramento command without any pre-configured scope."
+commands.deny = ["consumo_iniciar_monitoramento"]

@@ -3,14 +3,18 @@
 //!
 //! Cada sonda devolve um [`Verificacao`] com `medido`: `true` quando o sistema
 //! respondeu de fato (inclusive "ausente"); `false` quando a sonda não obteve
-//! resposta (tempo esgotado, falha ao iniciar, erro interno). Nunca inventa valores.
+//! resposta (tempo esgotado, cancelado, falha ao iniciar, erro interno). Nunca inventa valores.
+//! As execuções passam por [`ExecutorAssincrono`], o mesmo caminho dos demais módulos.
 
 use std::time::Duration;
 
 use serde::Serialize;
+use tokio_util::sync::CancellationToken;
 
 use crate::estado::EstadoItem;
-use crate::sistema::{EstadoProcesso, RequisicaoProcesso, ResultadoProcesso, Sistema};
+use crate::processos::{
+    Codificacao, EstadoExecucaoProcesso, ExecutorAssincrono, RequisicaoProcesso, ResultadoProcesso,
+};
 
 /// Versão do contrato JSON entregue ao frontend. Incremente ao mudar o formato.
 pub const VERSAO_CONTRATO: u8 = 1;
@@ -96,44 +100,43 @@ pub fn validar_distro(entrada: Option<&str>) -> Result<String, String> {
     Ok(limpa.to_string())
 }
 
-/// Executa todas as sondas e devolve os itens na ordem do WPF.
-/// As sondas rodam em paralelo; uma sonda que falhe não derruba as outras.
-pub fn consultar_diagnostico(sistema: &dyn Sistema, distro: &str) -> ConsultaDiagnostico {
-    type Sonda = fn(&dyn Sistema, &str) -> Verificacao;
-    const SONDAS: [Sonda; 7] = [
-        sonda_wsl,
-        sonda_ubuntu,
-        sonda_colab,
-        sonda_google_drive,
-        sonda_tailscale,
-        sonda_opencode,
-        sonda_powershell7,
-    ];
+/// Contexto comum das sondas: o executor, a distro e o cancelamento da consulta.
+struct Contexto<'a, E> {
+    executor: &'a E,
+    distro: &'a str,
+    cancelamento: CancellationToken,
+}
 
-    let itens = std::thread::scope(|escopo| {
-        let tarefas: Vec<_> = SONDAS
-            .into_iter()
-            .map(|sonda| escopo.spawn(move || sonda(sistema, distro)))
-            .collect();
-        tarefas
-            .into_iter()
-            .map(|tarefa| {
-                tarefa.join().unwrap_or_else(|_| Verificacao {
-                    id: "desconhecido".to_string(),
-                    titulo: "Verificação".to_string(),
-                    estado: EstadoItem::Desconhecido,
-                    detalhe: "Erro inesperado na sonda.".to_string(),
-                    medido: false,
-                    opcional: false,
-                    como_resolver: Some("Tente verificar novamente.".to_string()),
-                })
-            })
-            .collect::<Vec<_>>()
-    });
+impl<E: ExecutorAssincrono> Contexto<'_, E> {
+    async fn executar(&self, requisicao: RequisicaoProcesso) -> ResultadoProcesso {
+        self.executor.executar(&requisicao, &self.cancelamento).await
+    }
+}
+
+/// Executa todas as sondas e devolve os itens na ordem do WPF.
+/// As sondas rodam juntas; uma sonda que falhe não derruba as outras.
+pub async fn consultar_diagnostico<E: ExecutorAssincrono>(executor: &E, distro: &str) -> ConsultaDiagnostico {
+    let ctx = Contexto {
+        executor,
+        distro,
+        cancelamento: CancellationToken::new(),
+    };
+
+    // `tokio::join!` faz o primeiro `poll` das sondas em ordem fixa, então a ordem dos
+    // pedidos ao executor (e das respostas programadas nos testes) é previsível.
+    let (wsl, ubuntu, colab, drive, tailscale, opencode, powershell) = tokio::join!(
+        sonda_wsl(&ctx),
+        sonda_ubuntu(&ctx),
+        sonda_colab(&ctx),
+        sonda_google_drive(&ctx),
+        sonda_tailscale(&ctx),
+        sonda_opencode(&ctx),
+        sonda_powershell7(&ctx),
+    );
 
     ConsultaDiagnostico {
         versao_contrato: VERSAO_CONTRATO,
-        itens,
+        itens: vec![wsl, ubuntu, colab, drive, tailscale, opencode, powershell],
     }
 }
 
@@ -161,16 +164,13 @@ fn montar(
     }
 }
 
-fn requisicao(
-    executavel: &str,
-    argumentos: &[&str],
-    saida_utf16: bool,
-) -> RequisicaoProcesso {
+/// Pedido de programa fixo, sem shell, com o tempo limite padrão das sondas.
+fn requisicao(executavel: &str, argumentos: &[&str], codificacao_saida: Codificacao) -> RequisicaoProcesso {
     RequisicaoProcesso {
-        executavel: executavel.to_string(),
         argumentos: argumentos.iter().map(|a| a.to_string()).collect(),
-        tempo_limite: TEMPO_LIMITE_SONDA,
-        saida_utf16,
+        tempo_limite: Some(TEMPO_LIMITE_SONDA),
+        codificacao_saida,
+        ..RequisicaoProcesso::novo(executavel)
     }
 }
 
@@ -182,28 +182,34 @@ fn mapear_basico(
     como_problema: &str,
 ) -> Resposta {
     match res.estado {
-        EstadoProcesso::Concluido if res.codigo_saida == Some(0) => {
+        EstadoExecucaoProcesso::Concluido if res.codigo_saida == Some(0) => {
             Resposta::nova(Achado::Ok, detalhe_ok, None, true)
         }
-        EstadoProcesso::ExecutavelAusente => Resposta::nova(
+        EstadoExecucaoProcesso::ExecutavelAusente => Resposta::nova(
             Achado::Ausente,
             "Executável não encontrado.",
             Some(como_ausente),
             true,
         ),
-        EstadoProcesso::TempoEsgotado => Resposta::nova(
+        EstadoExecucaoProcesso::TempoEsgotado => Resposta::nova(
             Achado::Desconhecido,
             "Tempo esgotado durante a verificação.",
             Some("Tente novamente."),
             false,
         ),
-        EstadoProcesso::FalhaAoIniciar => Resposta::nova(
+        EstadoExecucaoProcesso::Cancelado => Resposta::nova(
+            Achado::Desconhecido,
+            "Verificação cancelada.",
+            Some("Tente novamente."),
+            false,
+        ),
+        EstadoExecucaoProcesso::FalhaAoIniciar => Resposta::nova(
             Achado::ComProblema,
             "Não foi possível iniciar a verificação.",
             Some(como_problema),
             false,
         ),
-        EstadoProcesso::Concluido => Resposta::nova(
+        EstadoExecucaoProcesso::Concluido => Resposta::nova(
             Achado::ComProblema,
             format!(
                 "Saiu com código {}.",
@@ -220,8 +226,10 @@ fn limpar_linha(linha: &str) -> String {
     linha.replace('\0', "").trim().to_string()
 }
 
-fn sonda_wsl(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
-    let res = sistema.executar(&requisicao("wsl.exe", &["--status"], true));
+async fn sonda_wsl<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
+    let res = ctx
+        .executar(requisicao("wsl.exe", &["--status"], Codificacao::Utf16Le))
+        .await;
     let resposta = mapear_basico(
         &res,
         "WSL disponível.".to_string(),
@@ -231,34 +239,43 @@ fn sonda_wsl(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
     montar("wsl", "WSL", false, resposta)
 }
 
-fn sonda_ubuntu(sistema: &dyn Sistema, distro: &str) -> Verificacao {
-    let res = sistema.executar(&requisicao("wsl.exe", &["-l", "-q"], true));
+async fn sonda_ubuntu<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
+    let distro = ctx.distro;
+    let res = ctx
+        .executar(requisicao("wsl.exe", &["-l", "-q"], Codificacao::Utf16Le))
+        .await;
     let resposta = match res.estado {
-        EstadoProcesso::ExecutavelAusente => Resposta::nova(
+        EstadoExecucaoProcesso::ExecutavelAusente => Resposta::nova(
             Achado::Ausente,
             "wsl.exe não encontrado.",
             Some("Instale o WSL com 'wsl --install'."),
             true,
         ),
-        EstadoProcesso::TempoEsgotado => Resposta::nova(
+        EstadoExecucaoProcesso::TempoEsgotado => Resposta::nova(
             Achado::Desconhecido,
             "Tempo esgotado ao listar distros WSL.",
             Some("Tente reiniciar o serviço WSL."),
             false,
         ),
-        EstadoProcesso::FalhaAoIniciar => Resposta::nova(
+        EstadoExecucaoProcesso::Cancelado => Resposta::nova(
+            Achado::Desconhecido,
+            "Verificação cancelada.",
+            Some("Tente novamente."),
+            false,
+        ),
+        EstadoExecucaoProcesso::FalhaAoIniciar => Resposta::nova(
             Achado::ComProblema,
             "Falha ao listar distros WSL.",
             Some("Execute 'wsl -l -v' para conferir."),
             false,
         ),
-        EstadoProcesso::Concluido if res.codigo_saida != Some(0) => Resposta::nova(
+        EstadoExecucaoProcesso::Concluido if res.codigo_saida != Some(0) => Resposta::nova(
             Achado::ComProblema,
             "Falha ao listar distros WSL.",
             Some("Execute 'wsl -l -v' para conferir."),
             true,
         ),
-        EstadoProcesso::Concluido => {
+        EstadoExecucaoProcesso::Concluido => {
             let encontrou = res
                 .linhas_stdout
                 .iter()
@@ -280,12 +297,14 @@ fn sonda_ubuntu(sistema: &dyn Sistema, distro: &str) -> Verificacao {
     montar("ubuntu", "Ubuntu (WSL)", false, resposta)
 }
 
-fn sonda_colab(sistema: &dyn Sistema, distro: &str) -> Verificacao {
-    let res = sistema.executar(&requisicao(
-        "wsl.exe",
-        &["-d", distro, "--", "bash", "-lc", "command -v colab"],
-        false,
-    ));
+async fn sonda_colab<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
+    let res = ctx
+        .executar(requisicao(
+            "wsl.exe",
+            &["-d", ctx.distro, "--", "bash", "-lc", "command -v colab"],
+            Codificacao::Utf8,
+        ))
+        .await;
     let detalhe_ok = res
         .linhas_stdout
         .first()
@@ -304,13 +323,15 @@ fn sonda_colab(sistema: &dyn Sistema, distro: &str) -> Verificacao {
     montar("colab-ubuntu", "colab (Ubuntu)", false, resposta)
 }
 
-fn sonda_google_drive(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
-    let res = sistema.executar(&requisicao(
-        "tasklist.exe",
-        &["/FI", "IMAGENAME eq GoogleDriveFS.exe", "/NH"],
-        false,
-    ));
-    let resposta = if res.estado != EstadoProcesso::Concluido {
+async fn sonda_google_drive<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
+    let res = ctx
+        .executar(requisicao(
+            "tasklist.exe",
+            &["/FI", "IMAGENAME eq GoogleDriveFS.exe", "/NH"],
+            Codificacao::Utf8,
+        ))
+        .await;
+    let resposta = if res.estado != EstadoExecucaoProcesso::Concluido {
         Resposta::nova(
             Achado::Desconhecido,
             "Não foi possível verificar o processo GoogleDriveFS.",
@@ -334,8 +355,10 @@ fn sonda_google_drive(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
     montar("google-drive", "Google Drive", false, resposta)
 }
 
-fn sonda_tailscale(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
-    let res = sistema.executar(&requisicao("tailscale", &["version"], false));
+async fn sonda_tailscale<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
+    let res = ctx
+        .executar(requisicao("tailscale", &["version"], Codificacao::Utf8))
+        .await;
     let resposta = mapear_basico(
         &res,
         "Tailscale disponível.".to_string(),
@@ -345,13 +368,15 @@ fn sonda_tailscale(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
     montar("tailscale", "Tailscale", false, resposta)
 }
 
-fn sonda_opencode(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
+async fn sonda_opencode<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
     // Instalado pelo npm: o comando é um .cmd, que só o cmd.exe localiza pelo PATH.
-    let res = sistema.executar(&requisicao(
-        "cmd.exe",
-        &["/d", "/c", "opencode", "--version"],
-        false,
-    ));
+    let res = ctx
+        .executar(requisicao(
+            "cmd.exe",
+            &["/d", "/c", "opencode", "--version"],
+            Codificacao::Utf8,
+        ))
+        .await;
     let resposta = mapear_basico(
         &res,
         "OpenCode disponível.".to_string(),
@@ -361,17 +386,19 @@ fn sonda_opencode(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
     montar("opencode", "OpenCode", false, resposta)
 }
 
-fn sonda_powershell7(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
+async fn sonda_powershell7<E: ExecutorAssincrono>(ctx: &Contexto<'_, E>) -> Verificacao {
     // Há cópias embutidas sem a pasta Modules: respondem à versão, mas não rodam scripts.
-    let res = sistema.executar(&requisicao(
-        "pwsh.exe",
-        &[
-            "-NoProfile",
-            "-Command",
-            "try { $null = Join-Path a b -ErrorAction Stop } catch { exit 1 }",
-        ],
-        false,
-    ));
+    let res = ctx
+        .executar(requisicao(
+            "pwsh.exe",
+            &[
+                "-NoProfile",
+                "-Command",
+                "try { $null = Join-Path a b -ErrorAction Stop } catch { exit 1 }",
+            ],
+            Codificacao::Utf8,
+        ))
+        .await;
     let resposta = mapear_basico(
         &res,
         "PowerShell 7 disponível.".to_string(),
@@ -383,79 +410,61 @@ fn sonda_powershell7(sistema: &dyn Sistema, _distro: &str) -> Verificacao {
 
 #[cfg(test)]
 mod testes {
-    use std::collections::HashMap;
-    use std::path::Path;
-
     use serde_json::json;
 
     use super::*;
+    use crate::processos::falso::ExecutorFalso;
 
-    /// Sistema falso: respostas por "executável + argumentos". Chave ausente = executável ausente.
-    #[derive(Default)]
-    struct SistemaFalso {
-        respostas: HashMap<String, ResultadoProcesso>,
+    // Posição de cada sonda na ordem de disparo (a mesma ordem dos itens).
+    const WSL_STATUS: usize = 0;
+    const UBUNTU: usize = 1;
+    const COLAB: usize = 2;
+    const DRIVE: usize = 3;
+    const TAILSCALE: usize = 4;
+    const OPENCODE: usize = 5;
+    const POWERSHELL: usize = 6;
+
+    fn ausente() -> ResultadoProcesso {
+        ResultadoProcesso::falha(EstadoExecucaoProcesso::ExecutavelAusente, "Executável não encontrado.")
     }
 
-    impl SistemaFalso {
-        fn responder(mut self, chave: &str, resultado: ResultadoProcesso) -> Self {
-            self.respostas.insert(chave.to_string(), resultado);
-            self
-        }
+    fn tempo_esgotado() -> ResultadoProcesso {
+        ResultadoProcesso::falha(EstadoExecucaoProcesso::TempoEsgotado, "Tempo limite excedido (10s).")
     }
 
-    impl Sistema for SistemaFalso {
-        fn executar(&self, req: &RequisicaoProcesso) -> ResultadoProcesso {
-            let chave = format!("{} {}", req.executavel, req.argumentos.join(" "));
-            self.respostas
-                .get(&chave)
-                .cloned()
-                .unwrap_or_else(ResultadoProcesso::executavel_ausente)
+    /// Ambiente saudável com as 7 respostas na ordem das sondas.
+    /// `trocas` substitui a resposta de uma sonda pelo índice dela.
+    fn ambiente(trocas: Vec<(usize, ResultadoProcesso)>) -> ExecutorFalso {
+        let mut respostas = vec![
+            ResultadoProcesso::concluido(0, vec![]),
+            ResultadoProcesso::concluido(0, vec!["Ubuntu\0".into(), "Debian".into()]),
+            ResultadoProcesso::concluido(0, vec!["/home/u/.local/bin/colab".into()]),
+            ResultadoProcesso::concluido(0, vec!["GoogleDriveFS.exe  1234 Services".into()]),
+            ResultadoProcesso::concluido(0, vec![]),
+            ResultadoProcesso::concluido(0, vec![]),
+            ResultadoProcesso::concluido(0, vec![]),
+        ];
+        for (indice, resposta) in trocas {
+            respostas[indice] = resposta;
         }
-
-        fn caminho_existe(&self, _caminho: &Path) -> bool {
-            false
+        let falso = ExecutorFalso::new();
+        for resposta in respostas {
+            falso.responder(resposta);
         }
-
-        fn variavel_ambiente(&self, _nome: &str) -> Option<String> {
-            None
-        }
+        falso
     }
 
-    const CHAVE_WSL_STATUS: &str = "wsl.exe --status";
-    const CHAVE_WSL_LISTA: &str = "wsl.exe -l -q";
-    const CHAVE_COLAB: &str = "wsl.exe -d Ubuntu -- bash -lc command -v colab";
-    const CHAVE_DRIVE: &str = "tasklist.exe /FI IMAGENAME eq GoogleDriveFS.exe /NH";
-    const CHAVE_TAILSCALE: &str = "tailscale version";
-    const CHAVE_OPENCODE: &str = "cmd.exe /d /c opencode --version";
-    const CHAVE_PS7: &str = "pwsh.exe -NoProfile -Command try { $null = Join-Path a b -ErrorAction Stop } catch { exit 1 }";
-
-    fn ambiente_completo() -> SistemaFalso {
-        SistemaFalso::default()
-            .responder(CHAVE_WSL_STATUS, ResultadoProcesso::concluido(0, vec![]))
-            .responder(
-                CHAVE_WSL_LISTA,
-                ResultadoProcesso::concluido(0, vec!["Ubuntu\0".into(), "Debian".into()]),
-            )
-            .responder(
-                CHAVE_COLAB,
-                ResultadoProcesso::concluido(0, vec!["/home/u/.local/bin/colab".into()]),
-            )
-            .responder(
-                CHAVE_DRIVE,
-                ResultadoProcesso::concluido(0, vec!["GoogleDriveFS.exe  1234 Services".into()]),
-            )
-            .responder(CHAVE_TAILSCALE, ResultadoProcesso::concluido(0, vec![]))
-            .responder(CHAVE_OPENCODE, ResultadoProcesso::concluido(0, vec![]))
-            .responder(CHAVE_PS7, ResultadoProcesso::concluido(0, vec![]))
+    async fn consultar(falso: &ExecutorFalso) -> ConsultaDiagnostico {
+        consultar_diagnostico(falso, "Ubuntu").await
     }
 
     fn item<'a>(consulta: &'a ConsultaDiagnostico, id: &str) -> &'a Verificacao {
         consulta.itens.iter().find(|i| i.id == id).expect("item presente")
     }
 
-    #[test]
-    fn sucesso_marca_todos_os_itens_como_ok_e_medidos() {
-        let consulta = consultar_diagnostico(&ambiente_completo(), "Ubuntu");
+    #[tokio::test]
+    async fn sucesso_marca_todos_os_itens_como_ok_e_medidos() {
+        let consulta = consultar(&ambiente(vec![])).await;
 
         assert_eq!(consulta.versao_contrato, VERSAO_CONTRATO);
         assert_eq!(consulta.itens.len(), 7);
@@ -469,10 +478,38 @@ mod testes {
         assert_eq!(item(&consulta, "powershell-7").titulo, "PowerShell 7");
     }
 
-    #[test]
-    fn dependencia_obrigatoria_ausente_vira_erro_com_orientacao() {
-        // WSL inexistente: nenhum comando responde, então tudo que depende dele fica ausente.
-        let consulta = consultar_diagnostico(&SistemaFalso::default(), "Ubuntu");
+    #[tokio::test]
+    async fn pedidos_sao_programas_fixos_sem_shell_e_usam_a_distro() {
+        let falso = ExecutorFalso::new();
+        for _ in 0..7 {
+            falso.responder(ResultadoProcesso::concluido(0, vec![]));
+        }
+
+        consultar_diagnostico(&falso, "Debian").await;
+
+        let pedidos = falso.chamadas();
+        assert_eq!(pedidos.len(), 7);
+        assert!(pedidos.iter().all(|p| p.tempo_limite == Some(TEMPO_LIMITE_SONDA)));
+        assert_eq!(pedidos[WSL_STATUS].executavel, "wsl.exe");
+        assert_eq!(pedidos[WSL_STATUS].argumentos, ["--status"]);
+        assert_eq!(pedidos[WSL_STATUS].codificacao_saida, Codificacao::Utf16Le);
+        assert_eq!(pedidos[UBUNTU].argumentos, ["-l", "-q"]);
+        assert_eq!(pedidos[COLAB].executavel, "wsl.exe");
+        assert_eq!(
+            pedidos[COLAB].argumentos,
+            ["-d", "Debian", "--", "bash", "-lc", "command -v colab"]
+        );
+        assert_eq!(pedidos[COLAB].codificacao_saida, Codificacao::Utf8);
+        assert_eq!(pedidos[DRIVE].executavel, "tasklist.exe");
+        assert_eq!(pedidos[TAILSCALE].executavel, "tailscale");
+        assert_eq!(pedidos[OPENCODE].executavel, "cmd.exe");
+        assert_eq!(pedidos[POWERSHELL].executavel, "pwsh.exe");
+    }
+
+    #[tokio::test]
+    async fn dependencia_obrigatoria_ausente_vira_erro_com_orientacao() {
+        // WSL inexistente: a sonda recebe "executável ausente".
+        let consulta = consultar(&ambiente(vec![(WSL_STATUS, ausente())])).await;
 
         let wsl = item(&consulta, "wsl");
         assert_eq!(wsl.estado, EstadoItem::Erro);
@@ -481,9 +518,9 @@ mod testes {
         assert!(wsl.como_resolver.as_deref().unwrap().contains("wsl --install"));
     }
 
-    #[test]
-    fn dependencia_opcional_ausente_vira_atencao_nao_erro() {
-        let consulta = consultar_diagnostico(&ambiente_completo_sem_ps7(), "Ubuntu");
+    #[tokio::test]
+    async fn dependencia_opcional_ausente_vira_atencao_nao_erro() {
+        let consulta = consultar(&ambiente(vec![(POWERSHELL, ausente())])).await;
 
         let ps7 = item(&consulta, "powershell-7");
         assert_eq!(ps7.estado, EstadoItem::Atencao);
@@ -491,13 +528,24 @@ mod testes {
         assert!(ps7.medido);
     }
 
-    #[test]
-    fn distro_ausente_na_lista_do_wsl_vira_erro() {
-        let sistema = SistemaFalso::default()
-            .responder(CHAVE_WSL_STATUS, ResultadoProcesso::concluido(0, vec![]))
-            .responder(CHAVE_WSL_LISTA, ResultadoProcesso::concluido(0, vec!["Debian".into()]));
+    #[tokio::test]
+    async fn opcional_com_codigo_diferente_de_zero_continua_erro_como_no_wpf() {
+        // WPF: só ausência é "Atenção" em item opcional; código de saída ≠ 0 é Erro.
+        let consulta = consultar(&ambiente(vec![(POWERSHELL, ResultadoProcesso::concluido(1, vec![]))])).await;
 
-        let consulta = consultar_diagnostico(&sistema, "Ubuntu");
+        let ps7 = item(&consulta, "powershell-7");
+        assert_eq!(ps7.estado, EstadoItem::Erro);
+        assert!(ps7.opcional);
+        assert_eq!(ps7.detalhe, "Saiu com código 1.");
+    }
+
+    #[tokio::test]
+    async fn distro_ausente_na_lista_do_wsl_vira_erro() {
+        let consulta = consultar(&ambiente(vec![(
+            UBUNTU,
+            ResultadoProcesso::concluido(0, vec!["Debian".into()]),
+        )]))
+        .await;
 
         let ubuntu = item(&consulta, "ubuntu");
         assert_eq!(ubuntu.estado, EstadoItem::Erro);
@@ -508,42 +556,38 @@ mod testes {
         );
     }
 
-    #[test]
-    fn tempo_esgotado_fica_indisponivel_e_nao_medido() {
-        let sistema = ambiente_completo().responder(
-            CHAVE_TAILSCALE,
-            ResultadoProcesso::tempo_esgotado(),
-        );
-
-        let consulta = consultar_diagnostico(&sistema, "Ubuntu");
+    #[tokio::test]
+    async fn tempo_esgotado_fica_indisponivel_e_nao_medido() {
+        let consulta = consultar(&ambiente(vec![(TAILSCALE, tempo_esgotado())])).await;
 
         let tailscale = item(&consulta, "tailscale");
         assert_eq!(tailscale.estado, EstadoItem::Desconhecido);
         assert!(!tailscale.medido, "não inventar valor quando a sonda não respondeu");
     }
 
-    #[test]
-    fn falha_ao_iniciar_e_erro_nao_medido() {
-        let sistema = ambiente_completo().responder(
-            CHAVE_OPENCODE,
-            ResultadoProcesso::falha_ao_iniciar(),
-        );
+    #[tokio::test]
+    async fn cancelado_fica_indisponivel_e_nao_medido() {
+        let cancelado = ResultadoProcesso::falha(EstadoExecucaoProcesso::Cancelado, "Execução cancelada.");
+        let consulta = consultar(&ambiente(vec![(TAILSCALE, cancelado)])).await;
 
-        let consulta = consultar_diagnostico(&sistema, "Ubuntu");
+        let tailscale = item(&consulta, "tailscale");
+        assert_eq!(tailscale.estado, EstadoItem::Desconhecido);
+        assert!(!tailscale.medido);
+    }
+
+    #[tokio::test]
+    async fn falha_ao_iniciar_e_erro_nao_medido() {
+        let falha = ResultadoProcesso::falha(EstadoExecucaoProcesso::FalhaAoIniciar, "Falha ao iniciar.");
+        let consulta = consultar(&ambiente(vec![(OPENCODE, falha)])).await;
 
         let opencode = item(&consulta, "opencode");
         assert_eq!(opencode.estado, EstadoItem::Erro);
         assert!(!opencode.medido);
     }
 
-    #[test]
-    fn codigo_de_saida_diferente_de_zero_e_erro_medido() {
-        let sistema = ambiente_completo().responder(
-            CHAVE_TAILSCALE,
-            ResultadoProcesso::concluido(2, vec![]),
-        );
-
-        let consulta = consultar_diagnostico(&sistema, "Ubuntu");
+    #[tokio::test]
+    async fn codigo_de_saida_diferente_de_zero_e_erro_medido() {
+        let consulta = consultar(&ambiente(vec![(TAILSCALE, ResultadoProcesso::concluido(2, vec![]))])).await;
 
         let tailscale = item(&consulta, "tailscale");
         assert_eq!(tailscale.estado, EstadoItem::Erro);
@@ -551,23 +595,18 @@ mod testes {
         assert!(tailscale.medido);
     }
 
-    #[test]
-    fn drive_com_consulta_que_falha_fica_desconhecido() {
-        let sistema = ambiente_completo().responder(
-            CHAVE_DRIVE,
-            ResultadoProcesso::tempo_esgotado(),
-        );
-
-        let consulta = consultar_diagnostico(&sistema, "Ubuntu");
+    #[tokio::test]
+    async fn drive_com_consulta_que_falha_fica_desconhecido() {
+        let consulta = consultar(&ambiente(vec![(DRIVE, tempo_esgotado())])).await;
 
         let drive = item(&consulta, "google-drive");
         assert_eq!(drive.estado, EstadoItem::Desconhecido);
         assert!(!drive.medido);
     }
 
-    #[test]
-    fn json_usa_camel_case_e_estados_minusculos() {
-        let consulta = consultar_diagnostico(&ambiente_completo_sem_ps7(), "Ubuntu");
+    #[tokio::test]
+    async fn json_usa_camel_case_e_estados_minusculos() {
+        let consulta = consultar(&ambiente(vec![(POWERSHELL, ausente())])).await;
 
         let json = serde_json::to_value(&consulta).expect("serializa");
         let wsl = json["itens"][0].clone();
@@ -578,13 +617,6 @@ mod testes {
         assert_eq!(wsl["medido"], json!(true));
         assert!(wsl.get("comoResolver").is_some());
         assert!(json["itens"][6].get("opcional").is_some());
-    }
-
-    fn ambiente_completo_sem_ps7() -> SistemaFalso {
-        // Sem a chave do PowerShell 7: o fake devolve "executável ausente".
-        let mut sistema = ambiente_completo();
-        sistema.respostas.remove(CHAVE_PS7);
-        sistema
     }
 
     #[test]

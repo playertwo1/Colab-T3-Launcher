@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "janela-principal",
-  "description": "Permissões mínimas da janela principal: apenas o comando de diagnóstico.",
+  "description": "Permissões mínimas da janela principal: comandos de diagnóstico, ajustes e consumo, e os eventos do monitoramento de consumo.",
   "windows": ["main"],
-  "permissions": ["allow-diagnostico-consultar"]
+  "permissions": [
+    "allow-diagnostico-consultar",
+    "allow-ajustes-carregar",
+    "allow-ajustes-salvar",
+    "allow-consumo-consultar",
+    "allow-consumo-iniciar-monitoramento",
+    "allow-consumo-parar-monitoramento",
+    "allow-consumo-situacao",
+    "allow-consumo-historico",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

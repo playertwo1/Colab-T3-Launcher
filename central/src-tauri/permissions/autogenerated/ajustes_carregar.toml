@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ajustes-carregar"
+description = "Enables the ajustes_carregar command without any pre-configured scope."
+commands.allow = ["ajustes_carregar"]
+
+[[permission]]
+identifier = "deny-ajustes-carregar"
+description = "Denies the ajustes_carregar command without any pre-configured scope."
+commands.deny = ["ajustes_carregar"]

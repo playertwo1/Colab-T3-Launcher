@@ -5,15 +5,13 @@
 //! Silêncio ou linha desconhecida nunca vira "lista vazia": o estado fica `Desconhecido`.
 //!
 //! Divergências conhecidas:
-//! - `analisar_resultado` não tem `MensagemErro` (o `ResultadoProcesso` da Rust não a carrega),
-//!   então a mensagem de falha usa sempre `estado=..., codigo=...`.
 //! - `ValidadorUrlNotebook` devolve a URL original (sem trim interno ou normalização do
 //!   `System.Uri`, como escapar espaços ou pôr o host em minúsculas) e não tem a crate `url`.
 
 use serde::Serialize;
 
 use super::contem_sem_caixa;
-use crate::sistema::{EstadoProcesso, ResultadoProcesso};
+use crate::processos::ResultadoProcesso;
 
 /// Estado da consulta de sessões.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -70,20 +68,23 @@ pub struct AnalisadorSessoesColab;
 
 impl AnalisadorSessoesColab {
     /// Analisa o resultado do processo `colab sessions`. Falha de processo vira `Desconhecido`.
+    /// Como no C#, usa `mensagem_erro` quando existe; senão descreve estado e código.
     pub fn analisar_resultado(resultado: &ResultadoProcesso) -> ResultadoConsultaSessoes {
-        let sucesso = resultado.estado == EstadoProcesso::Concluido && resultado.codigo_saida == Some(0);
-        if !sucesso {
-            let codigo = resultado
-                .codigo_saida
-                .map_or_else(|| "nulo".to_string(), |c| c.to_string());
+        if !resultado.sucesso() {
+            let detalhe = match resultado.mensagem_erro.as_deref().filter(|m| !m.trim().is_empty()) {
+                Some(mensagem) => mensagem.to_string(),
+                None => {
+                    let codigo = resultado
+                        .codigo_saida
+                        .map_or_else(|| "nulo".to_string(), |c| c.to_string());
+                    format!("estado={:?}, codigo={codigo}", resultado.estado)
+                }
+            };
             return ResultadoConsultaSessoes {
                 estado: EstadoConsultaSessoes::Desconhecido,
                 sessoes: Vec::new(),
                 linhas_nao_reconhecidas: Vec::new(),
-                mensagem: format!(
-                    "Falha ao consultar sessões do Colab (estado={:?}, codigo={codigo}).",
-                    resultado.estado
-                ),
+                mensagem: format!("Falha ao consultar sessões do Colab ({detalhe})."),
             };
         }
 
@@ -336,6 +337,7 @@ fn dividir_url(texto: &str) -> Option<PartesUrl<'_>> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::processos::EstadoExecucaoProcesso;
 
     /// C#: `SessaoTestes.AnalisadorSessoes_ReconheceFormatosERecusaLinhasInvalidas`.
     #[test]
@@ -363,8 +365,21 @@ mod testes {
         assert_eq!(linha_estranha.linhas_nao_reconhecidas.len(), 1);
 
         // Falha do processo (tempo esgotado) nunca vira "nenhuma sessão".
-        let falha = AnalisadorSessoesColab::analisar_resultado(&ResultadoProcesso::tempo_esgotado());
+        let falha = AnalisadorSessoesColab::analisar_resultado(&ResultadoProcesso::falha(
+            EstadoExecucaoProcesso::TempoEsgotado,
+            "Tempo limite excedido",
+        ));
         assert_eq!(falha.estado, EstadoConsultaSessoes::Desconhecido);
+        // C#: `MensagemErro` preenchida vai para o texto da falha.
+        assert_eq!(falha.mensagem, "Falha ao consultar sessões do Colab (Tempo limite excedido).");
+
+        // Sem `mensagem_erro`, a falha descreve estado e código, como no C#.
+        let sem_mensagem = AnalisadorSessoesColab::analisar_resultado(&ResultadoProcesso::concluido(3, vec![]));
+        assert_eq!(sem_mensagem.estado, EstadoConsultaSessoes::Desconhecido);
+        assert_eq!(
+            sem_mensagem.mensagem,
+            "Falha ao consultar sessões do Colab (estado=Concluido, codigo=3)."
+        );
     }
 
     /// Complemento (sem análogo C#): `consulta_confiavel` acompanha o estado.

@@ -33,6 +33,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -266,8 +267,9 @@ impl ExecutorProcesso {
             pid,
             executavel: requisicao.executavel.clone(),
             // Sem `manter_entrada_aberta`, o `filter` descarta o stdin agora e fecha o pipe.
-            entrada: stdin.filter(|_| requisicao.manter_entrada_aberta),
-            codificacao_entrada: requisicao.codificacao_entrada,
+            entrada: stdin
+                .filter(|_| requisicao.manter_entrada_aberta)
+                .map(|stdin| EscritorEntrada::iniciar(stdin, requisicao.codificacao_entrada)),
             stdout_linhas,
             stderr_linhas,
             drenagem,
@@ -290,6 +292,67 @@ impl ExecutorAssincrono for ExecutorProcesso {
     }
 }
 
+/// Comando enviado à tarefa que escreve na entrada padrão.
+enum ComandoEscrita {
+    Escrever {
+        bytes: Vec<u8>,
+        confirmacao: oneshot::Sender<bool>,
+    },
+    Fechar,
+}
+
+/// Escritor da entrada padrão de um processo (`ProcessoEmExecucao::separar_entrada`).
+///
+/// Uma tarefa dona do `ChildStdin` executa as escritas na ordem em que chegaram. Por isso
+/// clones deste escritor podem ser usados de outras tarefas, sem `&mut` do processo: é o que
+/// permite escrever (por exemplo `P`) enquanto `aguardar_conclusao` espera o fim.
+#[derive(Clone)]
+pub struct EscritorEntrada {
+    canal: mpsc::UnboundedSender<ComandoEscrita>,
+    codificacao: Codificacao,
+}
+
+impl EscritorEntrada {
+    fn iniciar(stdin: ChildStdin, codificacao: Codificacao) -> Self {
+        let (canal, comandos) = mpsc::unbounded_channel();
+        tokio::spawn(executar_escritor(stdin, comandos));
+        Self { canal, codificacao }
+    }
+
+    /// Escreve o texto e espera a escrita terminar. Devolve `false` se o pipe já estiver
+    /// fechado ou a escrita falhar. Erros são ignorados pelo chamador, como no C#.
+    pub async fn escrever(&self, texto: &str) -> bool {
+        let (confirmacao, confirmado) = oneshot::channel();
+        let comando = ComandoEscrita::Escrever {
+            bytes: codificar(texto, self.codificacao),
+            confirmacao,
+        };
+        if self.canal.send(comando).is_err() {
+            return false;
+        }
+        confirmado.await.unwrap_or(false)
+    }
+
+    /// Pede o fechamento do pipe depois das escritas já enfileiradas.
+    fn fechar(&self) {
+        let _ = self.canal.send(ComandoEscrita::Fechar);
+    }
+}
+
+/// Dona do `ChildStdin`: atende as escritas em ordem e fecha o pipe ao sair.
+async fn executar_escritor(mut stdin: ChildStdin, mut comandos: mpsc::UnboundedReceiver<ComandoEscrita>) {
+    while let Some(comando) = comandos.recv().await {
+        match comando {
+            ComandoEscrita::Escrever { bytes, confirmacao } => {
+                let ok = stdin.write_all(&bytes).await.is_ok() && stdin.flush().await.is_ok();
+                let _ = confirmacao.send(ok);
+            }
+            ComandoEscrita::Fechar => break,
+        }
+    }
+    // `stdin` é solto aqui: o pipe fecha, mesmo com clones do escritor ainda vivos.
+}
+
 /// Processo iniciado. Espelha `IProcessoEmExecucao`.
 ///
 /// Se for descartado ainda rodando, a árvore é encerrada (equivale ao `DisposeAsync` do C#).
@@ -297,8 +360,7 @@ pub struct ProcessoEmExecucao {
     filho: Child,
     pid: Option<u32>,
     executavel: String,
-    entrada: Option<ChildStdin>,
-    codificacao_entrada: Codificacao,
+    entrada: Option<EscritorEntrada>,
     stdout_linhas: Arc<Mutex<Vec<String>>>,
     stderr_linhas: Arc<Mutex<Vec<String>>>,
     drenagem: Vec<JoinHandle<()>>,
@@ -320,16 +382,24 @@ impl ProcessoEmExecucao {
     /// Escreve texto na entrada padrão. Erros de escrita são ignorados, como no C#,
     /// porque o processo pode ter encerrado no meio da escrita.
     pub async fn escrever_entrada(&mut self, texto: &str) {
-        let bytes = codificar(texto, self.codificacao_entrada);
-        if let Some(entrada) = self.entrada.as_mut() {
-            let _ = entrada.write_all(&bytes).await;
-            let _ = entrada.flush().await;
+        if let Some(entrada) = self.entrada.as_ref() {
+            entrada.escrever(texto).await;
         }
     }
 
-    /// Fecha a entrada padrão. Soltar o `ChildStdin` fecha o pipe na hora.
+    /// Devolve um escritor independente da entrada padrão. Ele escreve sem `&mut` deste processo,
+    /// então pode ser usado enquanto `aguardar_conclusao` espera o fim. `None` se a entrada
+    /// não está aberta. O escritor deixa de funcionar depois de `fechar_entrada`.
+    pub fn separar_entrada(&self) -> Option<EscritorEntrada> {
+        self.entrada.clone()
+    }
+
+    /// Fecha a entrada padrão. As escritas já enfileiradas saem antes; depois o pipe fecha,
+    /// mesmo que ainda existam clones de `EscritorEntrada`.
     pub fn fechar_entrada(&mut self) {
-        self.entrada = None;
+        if let Some(entrada) = self.entrada.take() {
+            entrada.fechar();
+        }
     }
 
     /// Encerra a árvore de processos sem esperar a conclusão.
@@ -982,6 +1052,64 @@ mod testes {
 
         assert_eq!(resultado.estado, EstadoExecucaoProcesso::Concluido, "{resultado:?}");
         assert_eq!(resultado.linhas_stdout, vec!["recebido=abc".to_string()]);
+    }
+
+    /// Regressão do cancelamento: um escritor separado escreve enquanto `aguardar_conclusao`
+    /// corre até o fim. Em 20 repetições, o `P` sai em instantes diferentes da saída grande,
+    /// e nenhuma linha de stdout pode se perder.
+    #[tokio::test]
+    async fn escritor_separado_enviado_perto_do_fim_nao_perde_saida_grande() {
+        const LINHAS: usize = 3000;
+        for repeticao in 0..20_u64 {
+            let recebidas = Arc::new(AtomicUsize::new(0));
+            let contador = Arc::clone(&recebidas);
+            let script = format!("for /L %i in (1,1,{LINHAS}) do @echo OUT_%i");
+            let requisicao = RequisicaoProcesso {
+                manter_entrada_aberta: true,
+                tempo_limite: Some(Duration::from_secs(30)),
+                ao_receber_stdout: Some(Arc::new(move |_| {
+                    contador.fetch_add(1, Ordering::SeqCst);
+                })),
+                ..cmd(&["/c", script.as_str()])
+            };
+
+            let mut processo = ExecutorProcesso.iniciar(&requisicao).await.expect("iniciou");
+            let escritor = processo.separar_entrada().expect("entrada aberta");
+            let token = sem_cancelamento();
+
+            // O atraso varia por repetição: o `P` cai no início, no meio ou perto do fim da saída.
+            let (resultado, _enviado) = tokio::join!(
+                processo.aguardar_conclusao(&token),
+                async {
+                    tokio::time::sleep(Duration::from_millis(repeticao)).await;
+                    escritor.escrever("P\r\n").await
+                }
+            );
+
+            assert_eq!(resultado.estado, EstadoExecucaoProcesso::Concluido, "repetição {repeticao}: {resultado:?}");
+            assert_eq!(resultado.codigo_saida, Some(0), "repetição {repeticao}");
+            assert_eq!(resultado.linhas_stdout.len(), LINHAS, "repetição {repeticao}: linhas perdidas");
+            assert_eq!(recebidas.load(Ordering::SeqCst), LINHAS, "repetição {repeticao}: callback perdeu linhas");
+        }
+    }
+
+    /// `fechar_entrada` fecha o pipe mesmo com um escritor separado ainda vivo.
+    #[tokio::test]
+    async fn fechar_entrada_fecha_o_pipe_mesmo_com_escritor_separado_vivo() {
+        let requisicao = RequisicaoProcesso {
+            manter_entrada_aberta: true,
+            tempo_limite: Some(Duration::from_secs(10)),
+            ..cmd(&["/V:ON", "/c", "set /p VALOR= & echo fim"])
+        };
+
+        let mut processo = ExecutorProcesso.iniciar(&requisicao).await.expect("iniciou");
+        let escritor = processo.separar_entrada().expect("entrada aberta");
+        processo.fechar_entrada();
+
+        assert!(!processo.entrada_aberta());
+        assert!(!escritor.escrever("tarde demais\r\n").await, "escrita depois de fechar deve falhar");
+        let resultado = processo.aguardar_conclusao(&sem_cancelamento()).await;
+        assert_eq!(resultado.estado, EstadoExecucaoProcesso::Concluido, "{resultado:?}");
     }
 
     #[tokio::test]

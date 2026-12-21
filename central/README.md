@@ -38,6 +38,9 @@ npx vitest run                              # contrato e comando na interface
 
 ## Limitações desta fase
 
-- Só o Diagnóstico é portado. As demais páginas mostram "Ainda não migrada — use a versão WPF".
+- Core portado com testes: processos, escrita atômica, ajustes, analisadores, Drive, VM, consumo
+  (histórico e monitor), adaptador colab, mídia, registro de falhas e diagnóstico. Falta sessão e troca de VM.
+- Na interface, só o Diagnóstico está ligado. As demais páginas mostram "Ainda não migrada — use a versão WPF".
 - O instalador NSIS com WebView2 offline está configurado, mas não foi gerado nesta fase.
-- Sem permissões de shell nem plugins: a janela só pode chamar `diagnostico_consultar`.
+- Sem permissões de shell nem plugins: a janela só chama os comandos listados em `src-tauri/build.rs`
+  (diagnóstico, ajustes e consumo) e escuta os eventos do monitoramento de consumo.
