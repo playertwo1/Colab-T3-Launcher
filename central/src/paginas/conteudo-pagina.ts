@@ -4,6 +4,9 @@
 import type { SlugPagina } from './catalogo';
 
 export type ConteudoPaginaId =
+  | 'visao-geral'
+  | 'sessao'
+  | 'compatibilidade'
   | 'diagnostico'
   | 'consumo'
   | 'configuracoes'
@@ -13,6 +16,9 @@ export type ConteudoPaginaId =
   | 'nao-migrada';
 
 const CONTEUDO_POR_SLUG: Partial<Record<SlugPagina, ConteudoPaginaId>> = {
+  'visao-geral': 'visao-geral',
+  sessao: 'sessao',
+  compatibilidade: 'compatibilidade',
   diagnostico: 'diagnostico',
   consumo: 'consumo',
   configuracoes: 'configuracoes',

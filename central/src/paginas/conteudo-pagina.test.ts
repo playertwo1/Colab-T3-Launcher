@@ -10,13 +10,19 @@ describe('conteudoDaPagina', () => {
     expect(conteudoDaPagina('consumo')).toBe('consumo');
     expect(conteudoDaPagina('configuracoes')).toBe('configuracoes');
     expect(conteudoDaPagina('diagnostico')).toBe('diagnostico');
+    expect(conteudoDaPagina('visao-geral')).toBe('visao-geral');
+    expect(conteudoDaPagina('sessao')).toBe('sessao');
+    expect(conteudoDaPagina('compatibilidade')).toBe('compatibilidade');
   });
 
   it('páginas ainda não portadas caem no aviso de versão WPF', () => {
-    expect(conteudoDaPagina('visao-geral')).toBe('nao-migrada');
-    expect(conteudoDaPagina('sessao')).toBe('nao-migrada');
     expect(conteudoDaPagina('t3-code')).toBe('nao-migrada');
-    expect(conteudoDaPagina('compatibilidade')).toBe('nao-migrada');
+  });
+
+  it('toda página marcada como migrada tem conteúdo próprio', () => {
+    for (const pagina of PAGINAS.filter((item) => item.migrada)) {
+      expect(conteudoDaPagina(pagina.slug)).not.toBe('nao-migrada');
+    }
   });
 
   it('todo slug do catálogo tem um conteúdo definido', () => {

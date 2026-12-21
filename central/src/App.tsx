@@ -5,12 +5,16 @@ import { useNavegacao } from './estado/navegacao';
 import { buscarPagina, type SlugPagina } from './paginas/catalogo';
 import { conteudoDaPagina } from './paginas/conteudo-pagina';
 import { PaginaConfiguracoes } from './paginas/PaginaConfiguracoes';
+import { PaginaCompatibilidade } from './paginas/PaginaCompatibilidade';
 import { PaginaConsumo } from './paginas/PaginaConsumo';
 import { PaginaDiagnostico } from './paginas/PaginaDiagnostico';
 import { PaginaGoogleDrive } from './paginas/PaginaGoogleDrive';
 import { PaginaMidia } from './paginas/PaginaMidia';
 import { PaginaOpenCode } from './paginas/PaginaOpenCode';
 import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
+import { PaginaSessao } from './paginas/PaginaSessao';
+import { PaginaVisaoGeral } from './paginas/PaginaVisaoGeral';
+import { DialogoFechamentoJanela } from './paginas/DialogoFechamentoJanela';
 
 /**
  * Recebe o slug do pai em vez de ler o store. Durante a saída do `AnimatePresence`, o bloco que
@@ -20,6 +24,12 @@ import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
 function ConteudoPagina({ slug }: { slug: SlugPagina }) {
   const pagina = buscarPagina(slug);
   switch (conteudoDaPagina(slug)) {
+    case 'visao-geral':
+      return <PaginaVisaoGeral />;
+    case 'sessao':
+      return <PaginaSessao />;
+    case 'compatibilidade':
+      return <PaginaCompatibilidade />;
     case 'diagnostico':
       return <PaginaDiagnostico />;
     case 'consumo':
@@ -80,6 +90,8 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
+      {/* Sempre montado: o Rust pode pedir a decisão de fechamento em qualquer página. */}
+      <DialogoFechamentoJanela />
     </MotionConfig>
   );
 }

@@ -25,15 +25,15 @@ export interface PaginaCatalogo {
 }
 
 export const PAGINAS = [
-  { slug: 'visao-geral', nome: 'Visão geral', icone: LayoutDashboard, migrada: false, grupo: 'principal' },
-  { slug: 'sessao', nome: 'Sessão', icone: SquareTerminal, migrada: false, grupo: 'principal' },
+  { slug: 'visao-geral', nome: 'Visão geral', icone: LayoutDashboard, migrada: true, grupo: 'principal' },
+  { slug: 'sessao', nome: 'Sessão', icone: SquareTerminal, migrada: true, grupo: 'principal' },
   { slug: 'google-drive', nome: 'Google Drive', icone: HardDrive, migrada: true, grupo: 'principal' },
   { slug: 'consumo', nome: 'Consumo', icone: Gauge, migrada: true, grupo: 'principal' },
   { slug: 'opencode', nome: 'OpenCode', icone: Bot, migrada: true, grupo: 'principal' },
   { slug: 'midia-av1', nome: 'Mídia AV1', icone: Film, migrada: true, grupo: 'principal' },
   { slug: 't3-code', nome: 'T3 Code', icone: Layers, migrada: false, grupo: 'principal' },
   { slug: 'diagnostico', nome: 'Diagnóstico', icone: Stethoscope, migrada: true, grupo: 'principal' },
-  { slug: 'compatibilidade', nome: 'Compatibilidade', icone: ShieldCheck, migrada: false, grupo: 'rodape' },
+  { slug: 'compatibilidade', nome: 'Compatibilidade', icone: ShieldCheck, migrada: true, grupo: 'rodape' },
   { slug: 'configuracoes', nome: 'Configurações', icone: Settings, migrada: true, grupo: 'rodape' },
 ] as const satisfies readonly PaginaCatalogo[];
 
