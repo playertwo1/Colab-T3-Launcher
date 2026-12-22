@@ -29,6 +29,7 @@ export const COMANDOS_SIMULADOS = [
   'consumo_historico',
   'drive_procurar',
   'drive_escolher_pasta',
+  'drive_usar_candidata',
   'drive_emitir_sonda',
   'drive_verificar_sonda',
   'drive_abrir_pasta',
@@ -90,6 +91,8 @@ interface EstadoSimulado {
   geracaoMonitor: number;
   sondaEmitida: boolean;
   verificacoesSonda: number;
+  /** Só o cenário `pastaErrada` usa: a pessoa já salvou o Meu Drive certo. */
+  pastaCorrigida: boolean;
   vmLigada: boolean;
   operacao: { idOperacao: string; perfil: number | null } | null;
   fase: string;
@@ -114,6 +117,7 @@ const ERROS_DEMO: Record<string, unknown> = {
   consumo_historico: 'Não foi possível ler o histórico de consumo.',
   drive_procurar: erro('raizNaoConfigurada', 'Pasta do Google Drive não encontrada neste computador.'),
   drive_escolher_pasta: erro('falha', 'Não foi possível selecionar a pasta. Tente de novo.'),
+  drive_usar_candidata: erro('pastaInvalida', 'A pasta escolhida não existe ou não está acessível. Escolha outra pasta.'),
   drive_emitir_sonda: erro('raizNaoConfigurada', 'Escolha a pasta do Google Drive antes de emitir a sonda.'),
   drive_verificar_sonda: erro('sondaAusente', 'Nenhuma sonda ativa. Emita uma sonda antes de verificar.'),
   drive_abrir_pasta: erro('pastaIndisponivel', 'Esta pasta não existe neste computador. O app não cria pastas.'),
@@ -177,6 +181,7 @@ export function criarSimulacao(cenario: Cenario, opcoes: OpcoesSimulacao): Simul
     geracaoMonitor: 0,
     sondaEmitida: false,
     verificacoesSonda: 0,
+    pastaCorrigida: false,
     vmLigada: !vazio && !lento,
     operacao: lento ? { idOperacao: OPERACAO_LENTA_ID, perfil: PERFIL_PADRAO } : null,
     fase: vazio ? 'Pronto para começar' : lento ? 'Reservando a VM no Colab' : 'Pronta para uso',
@@ -196,6 +201,10 @@ export function criarSimulacao(cenario: Cenario, opcoes: OpcoesSimulacao): Simul
       return d.statusVmIniciando(estado.operacao.perfil ?? PERFIL_PADRAO, estado.fase);
     }
     return estado.vmLigada ? d.statusVmPronta(PERFIL_PADRAO) : d.statusVmParada();
+  }
+
+  function situacaoDrive() {
+    return cenario === 'pastaErrada' ? d.situacaoDrivePastaErrada(estado.pastaCorrigida) : d.situacaoDriveNormal();
   }
 
   function ultimaConsulta() {
@@ -361,15 +370,21 @@ export function criarSimulacao(cenario: Cenario, opcoes: OpcoesSimulacao): Simul
           return d.situacaoDriveVazia();
         }
         if (!estado.sondaEmitida) {
-          return d.situacaoDriveNormal();
+          return situacaoDrive();
         }
         // Reler a página depois de confirmar mostra o caso de VM reiniciada (sessão anterior).
         return {
-          ...d.situacaoDriveNormal(),
+          ...situacaoDrive(),
           sonda: d.sondaAtiva(relogio()),
           resultadoSonda: estado.verificacoesSonda >= 2 ? d.resultadoSonda('sessaoAnterior', AVISO_SESSAO_ANTERIOR) : null,
         };
       case 'drive_escolher_pasta':
+      case 'drive_usar_candidata':
+        if (cenario === 'pastaErrada') {
+          // Só a primeira candidata é a de cima; o seletor simulado devolve o Meu Drive certo.
+          estado.pastaCorrigida = true;
+          return d.escolhaPastaDriveCorrigida(argumentos.indice === 0);
+        }
         return d.escolhaPastaDriveNormal();
       case 'drive_emitir_sonda':
         if (vazio) {

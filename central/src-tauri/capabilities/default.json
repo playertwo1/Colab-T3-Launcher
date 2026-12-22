@@ -15,6 +15,7 @@
     "allow-consumo-historico",
     "allow-drive-procurar",
     "allow-drive-escolher-pasta",
+    "allow-drive-usar-candidata",
     "allow-drive-emitir-sonda",
     "allow-drive-verificar-sonda",
     "allow-drive-abrir-pasta",

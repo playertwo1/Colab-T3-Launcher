@@ -292,6 +292,7 @@ export function situacaoDriveNormal(): SituacaoDrive {
       raizEscolhidaAusente: false,
       nivel: 'ok',
       detalhe: 'Pasta escolhida legível.',
+      raizSugerida: null,
     },
     candidatas,
     ultimoSync: SYNC_OK,
@@ -313,6 +314,7 @@ export function situacaoDriveVazia(): SituacaoDrive {
       raizEscolhidaAusente: false,
       nivel: 'erro',
       detalhe: 'Nenhuma pasta do Meu Drive encontrada.',
+      raizSugerida: null,
     },
     candidatas: [],
     ultimoSync: null,
@@ -331,6 +333,39 @@ export function escolhaPastaDriveNormal(): EscolhaPastaDrive {
     sonda: null,
     aviso: { nivel: 'ok', texto: 'Pasta salva nos ajustes.' },
   };
+}
+
+export const RAIZ_ERRADA = 'X:\\';
+export const RAIZ_CERTA = 'X:\\Meu Drive';
+
+/** Cenário `pastaErrada`: antes da correção, a pasta salva está um nível acima do Meu Drive. */
+export function situacaoDrivePastaErrada(corrigida: boolean): SituacaoDrive {
+  const normal = situacaoDriveNormal();
+  const candidatas: CandidataDrive[] = [
+    { caminho: RAIZ_ERRADA, origem: 'Escolha do usuário', acessivel: true, tempoEsgotado: false, detalhe: null },
+    { caminho: RAIZ_CERTA, origem: 'Dentro da pasta salva', acessivel: true, tempoEsgotado: false, detalhe: null },
+  ];
+  if (corrigida) {
+    return { ...normal, raizSalva: RAIZ_CERTA, raiz: { ...normal.raiz, raizEfetiva: RAIZ_CERTA }, candidatas };
+  }
+  const frase = `A pasta salva é ${RAIZ_ERRADA}, mas o Meu Drive fica em ${RAIZ_CERTA}.`;
+  return {
+    ...normal,
+    raizSalva: RAIZ_ERRADA,
+    raiz: { ...normal.raiz, raizEfetiva: RAIZ_ERRADA, nivel: 'atencao', detalhe: frase, raizSugerida: RAIZ_CERTA },
+    candidatas,
+    ultimoSync: null,
+    pastas: pastasDrive(['desconhecida'], 'A pasta salva não é o Meu Drive.'),
+    aviso: { nivel: 'atencao', texto: `${frase} Use a pasta certa na lista de candidatas ou escolha manualmente.` },
+  };
+}
+
+/** Escolha no cenário `pastaErrada`: a pasta de cima é corrigida para o Meu Drive, como no Rust. */
+export function escolhaPastaDriveCorrigida(escolheuADeCima: boolean): EscolhaPastaDrive {
+  const texto = escolheuADeCima
+    ? `Você escolheu ${RAIZ_ERRADA}. Salvei ${RAIZ_CERTA}, que é onde ficam as pastas do projeto.`
+    : 'Pasta do Google Drive salva nos ajustes.';
+  return { ...escolhaPastaDriveNormal(), raizSalva: RAIZ_CERTA, aviso: { nivel: 'ok', texto } };
 }
 
 export function sondaAtiva(agora: number): SondaAtivaDrive {

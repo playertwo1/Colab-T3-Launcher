@@ -24,7 +24,9 @@ use central_core::drive::estado_drive::{
     inspecionar_pasta, DisponibilidadeLocalArquivo, EstadoExecucaoDrive, EstadoInstalacaoDrive,
     ProvedorAtributosArquivoSistema,
 };
-use central_core::drive::localizador::{CandidataRaizDrive, LocalizadorDrive, ResultadoLocalizacaoDrive};
+use central_core::drive::localizador::{
+    sugerir_meu_drive, CandidataRaizDrive, LocalizadorDrive, ResultadoLocalizacaoDrive,
+};
 use central_core::drive::sonda::{
     reavaliar_sessao, EstadoSondaDrive, RegistroSondaAtiva, ResultadoSondaDrive, SondaDrive,
 };
@@ -61,6 +63,7 @@ pub const PRAZO_SONDA: Duration = Duration::from_secs(10 * 60);
 
 const MENSAGEM_OCUPADO: &str =
     "Outra operação do Google Drive está em andamento. Aguarde ela terminar.";
+const ORIGEM_SUGERIDA: &str = "Dentro da pasta salva";
 const MENSAGEM_SALVAR_RAIZ: &str = "Não consegui salvar a pasta do Google Drive.";
 const MENSAGEM_PASTA_INVALIDA: &str =
     "A pasta escolhida não existe ou não está acessível. Escolha outra pasta.";
@@ -156,6 +159,8 @@ pub struct RaizDriveDto {
     pub raiz_escolhida_ausente: bool,
     pub nivel: NivelItem,
     pub detalhe: String,
+    /// Meu Drive que existe dentro da pasta salva (ex.: salvaram `G:\`).
+    pub raiz_sugerida: Option<String>,
 }
 
 /// Estado do último sync, como o `AplicarUltimoSync` do WPF. `estado` vem do core sem alteração.
@@ -278,6 +283,72 @@ pub fn montar_candidata(candidata: &CandidataRaizDrive) -> CandidataDriveDto {
     }
 }
 
+/// Se a pasta salva tem um Meu Drive dentro, marca a raiz, garante a sugerida nas candidatas e
+/// devolve o aviso geral. Sem sugestão, não muda nada.
+pub fn aplicar_sugestao(
+    raiz: &mut RaizDriveDto,
+    candidatas: &mut Vec<CandidataRaizDrive>,
+    salva: &Path,
+    sugerida: Option<PathBuf>,
+) -> Option<AvisoDto> {
+    let sugerida = sugerida?;
+    let texto = texto_do_caminho(&sugerida);
+    let frase = format!(
+        "A pasta salva é {}, mas o Meu Drive fica em {texto}.",
+        salva.display()
+    );
+    let acessivel = CandidataRaizDrive {
+        caminho: sugerida,
+        origem: ORIGEM_SUGERIDA.to_owned(),
+        acessivel: true,
+        tempo_esgotado: false,
+        detalhe: None,
+    };
+    let chave = texto.to_lowercase();
+    match candidatas
+        .iter_mut()
+        .find(|c| texto_do_caminho(&c.caminho).to_lowercase() == chave)
+    {
+        // A busca pode ter estourado o limite curto por unidade; a sugestão acabou de achar a pasta.
+        Some(existente) if !existente.acessivel => *existente = acessivel,
+        Some(_) => {}
+        None => candidatas.push(acessivel),
+    }
+    let aviso = AvisoDto::new(
+        NivelItem::Atencao,
+        format!("{frase} Use a pasta certa na lista de candidatas ou escolha manualmente."),
+    );
+    raiz.nivel = NivelItem::Atencao;
+    raiz.detalhe = frase;
+    raiz.raiz_sugerida = Some(texto);
+    Some(aviso)
+}
+
+/// Pasta a salvar e o aviso, conforme a escolha e a sugestão.
+pub fn corrigir_escolha(escolhida: String, sugerida: Option<PathBuf>) -> (String, AvisoDto) {
+    match sugerida {
+        Some(sugerida) => {
+            let sugerida = texto_do_caminho(&sugerida);
+            let aviso = format!(
+                "Você escolheu {escolhida}. Salvei {sugerida}, que é onde ficam as pastas do projeto."
+            );
+            (sugerida, AvisoDto::new(NivelItem::Ok, aviso))
+        }
+        None => (
+            escolhida,
+            AvisoDto::new(NivelItem::Ok, "Pasta do Google Drive salva nos ajustes."),
+        ),
+    }
+}
+
+/// Caminho da candidata mostrada na posição `indice`. A interface nunca envia caminho.
+pub fn caminho_da_candidata(candidatas: &[PathBuf], indice: usize) -> Result<PathBuf, ErroComando> {
+    candidatas
+        .get(indice)
+        .cloned()
+        .ok_or_else(|| ErroComando::new(CodigoErro::PastaInvalida, MENSAGEM_PASTA_INVALIDA))
+}
+
 /// Mesmos textos e níveis de `AplicarLocalizacao` do WPF.
 pub fn montar_raiz(localizacao: &ResultadoLocalizacaoDrive) -> RaizDriveDto {
     match &localizacao.raiz_efetiva {
@@ -291,6 +362,7 @@ pub fn montar_raiz(localizacao: &ResultadoLocalizacaoDrive) -> RaizDriveDto {
             } else {
                 format!("Encontrada automaticamente (não salva): {}", efetiva.display())
             },
+            raiz_sugerida: None,
         },
         None if localizacao.raiz_escolhida_ausente => RaizDriveDto {
             raiz_efetiva: None,
@@ -301,6 +373,7 @@ pub fn montar_raiz(localizacao: &ResultadoLocalizacaoDrive) -> RaizDriveDto {
                 .aviso
                 .clone()
                 .unwrap_or_else(|| "A pasta configurada não está acessível.".to_owned()),
+            raiz_sugerida: None,
         },
         None => RaizDriveDto {
             raiz_efetiva: None,
@@ -311,6 +384,7 @@ pub fn montar_raiz(localizacao: &ResultadoLocalizacaoDrive) -> RaizDriveDto {
                 .aviso
                 .clone()
                 .unwrap_or_else(|| "Nenhuma pasta Meu Drive acessível encontrada.".to_owned()),
+            raiz_sugerida: None,
         },
     }
 }
@@ -438,6 +512,16 @@ fn pastas_desconhecidas(motivo: &str) -> Vec<PastaDriveDto> {
         .collect()
 }
 
+/// Raiz onde conferir as pastas de atalho, ou o motivo para não conferir. Com sugestão ativa, a
+/// pasta salva é o lugar errado: olhar nela daria "Ausente" para pastas que existem.
+fn raiz_das_pastas(efetiva: Option<PathBuf>, ha_sugestao: bool) -> Result<PathBuf, &'static str> {
+    match efetiva {
+        _ if ha_sugestao => Err("A pasta salva não é o Meu Drive."),
+        Some(efetiva) => Ok(efetiva),
+        None => Err("Sem pasta Meu Drive legível."),
+    }
+}
+
 /// Estado de cada pasta de atalho dentro de `raiz`. Só lê atributos.
 pub fn montar_pastas(raiz: &Path) -> Vec<PastaDriveDto> {
     PASTAS_COM_ESTADO
@@ -503,6 +587,30 @@ async fn com_limite<T: Send + 'static>(trabalho: impl FnOnce() -> T + Send + 'st
         .await
         .ok()?
         .ok()
+}
+
+/// Subpasta Meu Drive da pasta dada. Sem resposta a tempo conta como sem sugestão.
+async fn buscar_sugestao(pasta: PathBuf) -> Option<PathBuf> {
+    com_limite(move || sugerir_meu_drive(&ProvedorAmbienteDriveSistema, &pasta))
+        .await
+        .flatten()
+}
+
+/// Miolo de escolher e usar candidata: corrige para o Meu Drive, salva, lê o sync e monta o DTO.
+/// Quem chama já validou a pasta e segura a trava do Drive.
+async fn aplicar_pasta(estado: &EstadoApp, escolhida: String) -> Result<EscolhaPastaDto, ErroComando> {
+    let sugerida = buscar_sugestao(PathBuf::from(&escolhida)).await;
+    let (caminho, aviso) = corrigir_escolha(escolhida, sugerida);
+    let sonda_descartada = salvar_raiz_drive(estado, &caminho)?;
+    let ultimo_sync = ler_ultimo_sync(PathBuf::from(&caminho)).await?;
+
+    Ok(EscolhaPastaDto {
+        versao_contrato: VERSAO_CONTRATO,
+        raiz_salva: caminho,
+        ultimo_sync: Some(ultimo_sync),
+        sonda: if sonda_descartada { None } else { sonda_dto(estado) },
+        aviso,
+    })
 }
 
 /// Valida a pasta devolvida pelo seletor: absoluta e existente. Não grava nada.
@@ -672,6 +780,18 @@ pub async fn drive_procurar(estado: State<'_, EstadoApp>) -> Result<SituacaoDriv
         Some(efetiva) => Some(ler_ultimo_sync(efetiva).await?),
         None => None,
     };
+    let mut raiz = montar_raiz(&localizacao);
+    let mut candidatas = localizacao.candidatas.clone();
+    // Só com a pasta salva acessível (aí ela é a efetiva). Os ajustes não mudam aqui.
+    let aviso_sugestao = match (&escolha, &localizacao.raiz_efetiva) {
+        (Some(salva), Some(_)) => {
+            let sugerida = buscar_sugestao(salva.clone()).await;
+            aplicar_sugestao(&mut raiz, &mut candidatas, salva, sugerida)
+        }
+        _ => None,
+    };
+    *bloquear(&estado.candidatas_drive) = candidatas.iter().map(|c| c.caminho.clone()).collect();
+
     let aviso = match &localizacao.raiz_efetiva {
         Some(_) => AvisoDto::new(
             NivelItem::Ok,
@@ -685,13 +805,13 @@ pub async fn drive_procurar(estado: State<'_, EstadoApp>) -> Result<SituacaoDriv
         ),
     };
 
-    let pastas = match localizacao.raiz_efetiva.clone() {
-        Some(efetiva) => com_limite(move || montar_pastas(&efetiva))
+    let pastas = match raiz_das_pastas(localizacao.raiz_efetiva.clone(), raiz.raiz_sugerida.is_some()) {
+        Ok(efetiva) => com_limite(move || montar_pastas(&efetiva))
             .await
             .unwrap_or_else(|| {
                 pastas_desconhecidas("A leitura não terminou a tempo (unidade lenta).")
             }),
-        None => pastas_desconhecidas("Sem pasta Meu Drive legível."),
+        Err(motivo) => pastas_desconhecidas(motivo),
     };
     let resultado_sonda = match copiar_sonda_ativa(&estado) {
         Some((raiz, registro)) => com_limite(move || avaliar_sonda(&raiz, &registro).ok())
@@ -705,13 +825,13 @@ pub async fn drive_procurar(estado: State<'_, EstadoApp>) -> Result<SituacaoDriv
         versao_contrato: VERSAO_CONTRATO,
         raiz_salva: salva,
         cliente: montar_cliente(&cliente),
-        raiz: montar_raiz(&localizacao),
-        candidatas: localizacao.candidatas.iter().map(montar_candidata).collect(),
+        raiz,
+        candidatas: candidatas.iter().map(montar_candidata).collect(),
         ultimo_sync,
         sonda: sonda_dto(&estado),
         resultado_sonda,
         pastas,
-        aviso: Some(aviso),
+        aviso: Some(aviso_sugestao.unwrap_or(aviso)),
     })
 }
 
@@ -745,16 +865,22 @@ pub async fn drive_escolher_pasta(
         .map_err(|_| ErroComando::new(CodigoErro::PastaInvalida, MENSAGEM_PASTA_INVALIDA))?;
     let caminho = validar_pasta_escolhida(&caminho)?;
 
-    let sonda_descartada = salvar_raiz_drive(&estado, &caminho)?;
-    let ultimo_sync = ler_ultimo_sync(PathBuf::from(&caminho)).await?;
+    aplicar_pasta(&estado, caminho).await.map(Some)
+}
 
-    Ok(Some(EscolhaPastaDto {
-        versao_contrato: VERSAO_CONTRATO,
-        raiz_salva: caminho,
-        ultimo_sync: Some(ultimo_sync),
-        sonda: if sonda_descartada { None } else { sonda_dto(&estado) },
-        aviso: AvisoDto::new(NivelItem::Ok, "Pasta do Google Drive salva nos ajustes."),
-    }))
+/// Salva a candidata da última `drive_procurar` na posição `indice` (a mesma ordem da tela).
+#[tauri::command]
+pub async fn drive_usar_candidata(
+    indice: usize,
+    estado: State<'_, EstadoApp>,
+) -> Result<EscolhaPastaDto, ErroComando> {
+    let _trava = trava_drive(&estado)?;
+    let caminho = caminho_da_candidata(&bloquear(&estado.candidatas_drive), indice)?;
+    let caminho = com_limite(move || validar_pasta_escolhida(&caminho))
+        .await
+        .ok_or_else(|| ErroComando::new(CodigoErro::PastaInvalida, MENSAGEM_PASTA_INVALIDA))??;
+
+    aplicar_pasta(&estado, caminho).await
 }
 
 /// Grava o pedido da sonda na pasta de diagnóstico e guarda a sonda no estado do app.
@@ -1171,6 +1297,7 @@ mod testes {
                 raiz_escolhida_ausente: false,
                 nivel: NivelItem::Atencao,
                 detalhe: "y".to_owned(),
+                raiz_sugerida: None,
             },
             candidatas: Vec::new(),
             ultimo_sync: None,
@@ -1187,6 +1314,7 @@ mod testes {
         assert_eq!(json["cliente"]["instalacao"], "naoInstalado");
         assert_eq!(json["cliente"]["execucao"], "parado");
         assert_eq!(json["raiz"]["raizEscolhidaAusente"], false);
+        assert!(json["raiz"]["raizSugerida"].is_null());
         assert_eq!(json["candidatas"], serde_json::json!([]));
         assert_eq!(json["pastas"][0]["destino"], "openCodeWorkspace");
         assert_eq!(json["pastas"][0]["disponibilidade"], "desconhecida");
@@ -1262,6 +1390,113 @@ mod testes {
         )
         .unwrap();
         assert_eq!(avaliar(), EstadoSondaDrive::SessaoAnterior);
+    }
+
+    // ----- Meu Drive dentro da pasta salva -----
+
+    fn candidata(caminho: &str, acessivel: bool) -> CandidataRaizDrive {
+        CandidataRaizDrive {
+            caminho: PathBuf::from(caminho),
+            origem: "Unidade G:\\".to_owned(),
+            acessivel,
+            tempo_esgotado: !acessivel,
+            detalhe: None,
+        }
+    }
+
+    fn raiz_ok() -> RaizDriveDto {
+        montar_raiz(&ResultadoLocalizacaoDrive {
+            raiz_efetiva: Some(PathBuf::from("G:\\")),
+            escolha_usuario_prevaleceu: true,
+            raiz_escolhida_ausente: false,
+            candidatas: Vec::new(),
+            aviso: None,
+        })
+    }
+
+    #[test]
+    fn sugestao_marca_a_raiz_e_entra_nas_candidatas_sem_duplicar() {
+        let casos = [
+            vec![candidata("G:\\", true)],
+            vec![candidata("G:\\", true), candidata("g:\\meu drive", true)],
+            vec![candidata("G:\\", true), candidata("G:\\Meu Drive", false)],
+        ];
+        for mut candidatas in casos {
+            let mut raiz = raiz_ok();
+            let aviso = aplicar_sugestao(
+                &mut raiz,
+                &mut candidatas,
+                Path::new("G:\\"),
+                Some(PathBuf::from("G:\\Meu Drive")),
+            )
+            .unwrap();
+
+            assert_eq!(candidatas.len(), 2);
+            assert!(candidatas[1].acessivel);
+            assert_eq!(raiz.nivel, NivelItem::Atencao);
+            assert_eq!(raiz.detalhe, "A pasta salva é G:\\, mas o Meu Drive fica em G:\\Meu Drive.");
+            assert_eq!(raiz.raiz_sugerida.as_deref(), Some("G:\\Meu Drive"));
+            assert_eq!(aviso.nivel, NivelItem::Atencao);
+            assert_eq!(
+                aviso.texto,
+                format!(
+                    "{} Use a pasta certa na lista de candidatas ou escolha manualmente.",
+                    raiz.detalhe
+                )
+            );
+        }
+
+        let mut raiz = raiz_ok();
+        let mut candidatas = Vec::new();
+        assert!(aplicar_sugestao(&mut raiz, &mut candidatas, Path::new("G:\\"), None).is_none());
+        assert_eq!(raiz, raiz_ok());
+        assert!(candidatas.is_empty());
+    }
+
+    #[test]
+    fn pastas_nao_sao_conferidas_no_lugar_errado() {
+        let efetiva = Some(PathBuf::from("G:\\"));
+        assert_eq!(raiz_das_pastas(efetiva.clone(), false), Ok(PathBuf::from("G:\\")));
+        assert_eq!(raiz_das_pastas(efetiva, true), Err("A pasta salva não é o Meu Drive."));
+        assert_eq!(raiz_das_pastas(None, false), Err("Sem pasta Meu Drive legível."));
+    }
+
+    #[test]
+    fn indice_de_candidata_invalido_e_recusado() {
+        let lista = [PathBuf::from("G:\\Meu Drive")];
+        assert_eq!(caminho_da_candidata(&lista, 0).unwrap(), lista[0]);
+        for (candidatas, indice) in [(&lista[..], 1), (&lista[..0], 0)] {
+            assert_eq!(
+                caminho_da_candidata(candidatas, indice).unwrap_err().codigo,
+                CodigoErro::PastaInvalida
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn aplicar_pasta_salva_o_meu_drive_e_avisa_a_correcao() {
+        let pasta = TempDir::new().unwrap();
+        let unidade = pasta.path().join("unidade");
+        let meu_drive = unidade.join("Meu Drive");
+        std::fs::create_dir_all(&meu_drive).unwrap();
+        let estado = EstadoApp::carregar(pasta.path().join("dados")).unwrap();
+
+        let escolha = aplicar_pasta(&estado, texto_do_caminho(&unidade)).await.unwrap();
+
+        assert_eq!(escolha.raiz_salva, texto_do_caminho(&meu_drive));
+        assert_eq!(raiz_salva(&estado), Some(texto_do_caminho(&meu_drive)));
+        assert_eq!(escolha.aviso.nivel, NivelItem::Ok);
+        assert_eq!(
+            escolha.aviso.texto,
+            format!(
+                "Você escolheu {}. Salvei {}, que é onde ficam as pastas do projeto.",
+                unidade.display(),
+                meu_drive.display()
+            )
+        );
+
+        let de_novo = aplicar_pasta(&estado, texto_do_caminho(&meu_drive)).await.unwrap();
+        assert_eq!(de_novo.aviso.texto, "Pasta do Google Drive salva nos ajustes.");
     }
 
     #[test]

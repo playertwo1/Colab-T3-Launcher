@@ -99,6 +99,8 @@ export interface RaizDrive {
   raizEscolhidaAusente: boolean;
   nivel: NivelItem;
   detalhe: string;
+  /** Meu Drive dentro da pasta salva, quando a salva está um nível acima. */
+  raizSugerida: string | null;
 }
 
 export interface CandidataDrive {
@@ -152,7 +154,7 @@ export interface SituacaoDrive {
   aviso: AvisoPagina | null;
 }
 
-/** Resposta de `drive_escolher_pasta` quando uma pasta foi escolhida (cancelar devolve `null`). */
+/** Resposta de `drive_usar_candidata` e de `drive_escolher_pasta` quando uma pasta foi escolhida (cancelar devolve `null`). */
 export interface EscolhaPastaDrive {
   versaoContrato: 1;
   raizSalva: string;
@@ -205,6 +207,7 @@ function lerRaizDrive(valor: unknown, caminho: string): RaizDrive {
     raizEscolhidaAusente: lerBooleano(registro, 'raizEscolhidaAusente', caminho),
     nivel: lerNivel(registro, 'nivel', caminho),
     detalhe: lerTexto(registro, 'detalhe', caminho),
+    raizSugerida: lerTextoOuNulo(registro, 'raizSugerida', caminho),
   };
 }
 

@@ -94,6 +94,8 @@ pub struct EstadoApp {
     pub operacao_drive: MutexAssincrono<()>,
     /// Sonda ativa do Drive. Compartilhada com as tarefas de bloqueio que a leem ou gravam.
     pub sonda: Arc<Mutex<Option<SondaAtiva>>>,
+    /// Candidatas da última `drive_procurar`, na ordem da tela: a interface só manda o índice.
+    pub candidatas_drive: Mutex<Vec<PathBuf>>,
     /// Pasta do launcher nos recursos do aplicativo, ou o motivo de não ter sido achada.
     pub launcher: Result<PathBuf, String>,
     /// Última verificação do diagnóstico. A exportação grava este relatório, não o que a tela mandar.
@@ -159,6 +161,7 @@ impl EstadoApp {
             contador_operacoes: AtomicU64::new(0),
             operacao_drive: MutexAssincrono::new(()),
             sonda: Arc::new(Mutex::new(None)),
+            candidatas_drive: Mutex::new(Vec::new()),
             launcher,
             ultimo_diagnostico: Mutex::new(None),
             app,

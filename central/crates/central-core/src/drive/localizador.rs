@@ -23,6 +23,23 @@ pub const TEMPO_LIMITE_PADRAO_POR_UNIDADE: Duration = Duration::from_millis(750)
 const ORIGEM_ESCOLHA_USUARIO: &str = "Escolha do usuário";
 const ORIGEM_PERFIL: &str = "Pasta espelhada do perfil";
 
+/// Quando a pessoa escolhe a unidade (`G:\`) em vez do Meu Drive, devolve a subpasta certa.
+/// `None` se a escolhida já é o Meu Drive ou não tem essa subpasta. Só lê.
+pub fn sugerir_meu_drive(
+    ambiente: &dyn IProvedorAmbienteDrive,
+    escolhida: &Path,
+) -> Option<PathBuf> {
+    // `G:\` não tem `file_name`: segue para a procura da subpasta.
+    let nome = escolhida.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    if nome.is_some_and(|nome| NOMES_PASTAS_RAIZ.iter().any(|raiz| raiz.to_lowercase() == nome)) {
+        return None;
+    }
+    NOMES_PASTAS_RAIZ
+        .iter()
+        .map(|raiz| escolhida.join(raiz))
+        .find(|candidata| matches!(ambiente.diretorio_existe(candidata), Ok(true)))
+}
+
 /// Uma pasta candidata avaliada. `tempo_esgotado` distingue "não existe" de "não respondeu".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CandidataRaizDrive {
@@ -282,6 +299,30 @@ mod testes {
 
     fn localizador(ambiente: AmbienteFalso, limite_ms: u64) -> LocalizadorDrive {
         LocalizadorDrive::new(Arc::new(ambiente), Some(Duration::from_millis(limite_ms)))
+    }
+
+    #[test]
+    fn sugere_a_subpasta_meu_drive_da_unidade() {
+        for filho in ["G:\\Meu Drive", "G:\\My Drive"] {
+            let ambiente = AmbienteFalso::novo(&[], None, &[filho], &[]);
+            assert_eq!(
+                sugerir_meu_drive(&ambiente, Path::new("G:\\")),
+                Some(PathBuf::from(filho))
+            );
+        }
+    }
+
+    #[test]
+    fn nao_sugere_quando_ja_e_o_meu_drive_ou_nao_ha_subpasta() {
+        let ambiente = AmbienteFalso::novo(
+            &[],
+            None,
+            &["G:\\Meu Drive\\Meu Drive", "G:\\my drive\\My Drive"],
+            &[],
+        );
+        for escolhida in ["G:\\Meu Drive", "G:\\my drive", "G:\\MEU DRIVE\\", "G:\\"] {
+            assert_eq!(sugerir_meu_drive(&ambiente, Path::new(escolhida)), None, "{escolhida}");
+        }
     }
 
     /// C#: DriveTestes.LocalizadorDrive_DriveAusenteEEscolhaUsuarioSumiu_NaoTrocaSozinho (linha 74)

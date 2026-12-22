@@ -22,6 +22,7 @@ const raiz = {
   raizEscolhidaAusente: false,
   nivel: 'ok',
   detalhe: 'Pasta escolhida legível: G:\\Meu Drive',
+  raizSugerida: null,
 };
 
 const ultimoSync = { estado: 'ok', nivel: 'ok', detalhe: 'há 2 min • ok (sem motivo)' };
@@ -129,6 +130,17 @@ describe('lerSituacaoDrive', () => {
   it('recusa valor que não é objeto', () => {
     expect(() => lerSituacaoDrive(null)).toThrow(ContratoInvalidoError);
     expect(() => lerSituacaoDrive([])).toThrow(ContratoInvalidoError);
+  });
+});
+
+describe('raizSugerida', () => {
+  it('aceita texto ou nulo e recusa ausente ou de outro tipo', () => {
+    const comSugestao = { ...situacaoValida, raiz: { ...raiz, raizSugerida: 'G:\\Meu Drive' } };
+
+    expect(lerSituacaoDrive(comSugestao).raiz.raizSugerida).toBe('G:\\Meu Drive');
+    expect(lerSituacaoDrive(situacaoValida).raiz.raizSugerida).toBeNull();
+    expect(() => lerSituacaoDrive({ ...situacaoValida, raiz: semCampo(raiz, 'raizSugerida') })).toThrow(ContratoInvalidoError);
+    expect(() => lerSituacaoDrive({ ...situacaoValida, raiz: { ...raiz, raizSugerida: 1 } })).toThrow(ContratoInvalidoError);
   });
 });
 

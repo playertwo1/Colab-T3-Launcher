@@ -17,8 +17,8 @@
 
 ## Revisão da interface
 
-- [ ] **critique** — confirmar se a pessoa identifica quando pode usar “Abrir Meu Drive” e o que acontece se falhar.
-- [ ] **polish** — conferir espera, indisponibilidade, erro e recuperação sem perder a seleção.
-- [ ] **layout** — validar teclado, janela 1280 × 720 e escala de 150% com rolagem.
-- [ ] **typeset** — conferir acentos, números pt-BR, alto contraste e leitura pelo Narrador.
-- [ ] **animate** — indicar progresso real e respeitar movimento reduzido. Evitar percentual inventado.
+- [x] **critique** — confirmar se a pessoa identifica quando pode usar “Abrir Meu Drive” e o que acontece se falhar.
+- [x] **polish** — conferir espera, indisponibilidade, erro e recuperação sem perder a seleção.
+- [ ] **layout** — validar teclado, janela 1280 × 720 e escala de 150% com rolagem. Falta: percorrer a página inteira só com Tab.
+- [ ] **typeset** — conferir acentos, números pt-BR, alto contraste e leitura pelo Narrador. Falta: Narrador e tema de contraste real no EXE.
+- [x] **animate** — indicar progresso real e respeitar movimento reduzido. Evitar percentual inventado.

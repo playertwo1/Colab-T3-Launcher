@@ -14,6 +14,7 @@ fn main() {
                 "consumo_historico",
                 "drive_procurar",
                 "drive_escolher_pasta",
+                "drive_usar_candidata",
                 "drive_emitir_sonda",
                 "drive_verificar_sonda",
                 "drive_abrir_pasta",

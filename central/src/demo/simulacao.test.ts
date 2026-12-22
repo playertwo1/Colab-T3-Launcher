@@ -53,6 +53,7 @@ const LEITORES: Record<string, Leitor | 'vazio'> = {
   consumo_historico: lerHistoricoConsumo,
   drive_procurar: lerSituacaoDrive,
   drive_escolher_pasta: lerEscolhaPastaDrive,
+  drive_usar_candidata: lerEscolhaPastaDrive,
   drive_emitir_sonda: (valor) => lerSondaAtivaDrive(valor, 'sonda'),
   drive_verificar_sonda: lerResultadoSondaDrive,
   drive_abrir_pasta: 'vazio',
@@ -83,6 +84,7 @@ const LEITORES: Record<string, Leitor | 'vazio'> = {
 const ARGUMENTOS: Record<string, Record<string, unknown>> = {
   consumo_historico: { limite: 5 },
   ajustes_salvar: { entrada: entradaAjustesExemplo() },
+  drive_usar_candidata: { indice: 0 },
   drive_abrir_pasta: { destino: 'raiz' },
   drive_abrir_link: { destino: 'meuDriveWeb' },
   vm_iniciar: { perfil: 2, confirmado: true },
@@ -194,6 +196,27 @@ describe('cenários do modo de demonstração', () => {
       'Login necessário no Colab para consultar o consumo. Autentique a CLI no Ubuntu.',
     );
     await expect(sim.responder('drive_procurar')).rejects.toMatchObject({ codigo: 'raizNaoConfigurada' });
+  });
+
+  it('pastaErrada: sugere o Meu Drive até a escolha, e aí vira a situação normal', async () => {
+    for (const [comando, argumentos, aviso] of [
+      ['drive_usar_candidata', { indice: 0 }, /^Você escolheu/],
+      ['drive_usar_candidata', { indice: 1 }, /^Pasta do Google Drive salva/],
+      ['drive_escolher_pasta', {}, /^Pasta do Google Drive salva/],
+    ] as const) {
+      const sim = simulacaoSemTempo('pastaErrada');
+      const antes = lerSituacaoDrive(await sim.responder('drive_procurar'));
+      expect(antes.raizSalva).toBe('X:\\');
+      expect(antes.raiz.raizSugerida).toBe('X:\\Meu Drive');
+      expect(antes.candidatas.map((c) => c.caminho)).toEqual(['X:\\', 'X:\\Meu Drive']);
+      expect(antes.pastas.map((p) => p.disponibilidade)).toEqual(Array(7).fill('desconhecida'));
+
+      const escolha = lerEscolhaPastaDrive(await sim.responder(comando, argumentos));
+      expect(escolha.aviso.texto).toMatch(aviso);
+      const depois = lerSituacaoDrive(await sim.responder('drive_procurar'));
+      expect(depois.raizSalva).toBe('X:\\Meu Drive');
+      expect(depois.raiz.raizSugerida).toBeNull();
+    }
   });
 
   it('lento: atrasa cada chamada pelo tempo configurado', async () => {

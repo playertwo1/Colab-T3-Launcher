@@ -1,7 +1,7 @@
 // Cenários do modo de demonstração (`http://localhost:1420/?demo=<cenario>`). Só existe em
 // desenvolvimento: o `main.tsx` importa este módulo apenas quando `import.meta.env.DEV` é verdadeiro.
 
-export const CENARIOS = ['normal', 'vazio', 'erros', 'lento', 'fechamento'] as const;
+export const CENARIOS = ['normal', 'vazio', 'erros', 'lento', 'fechamento', 'pastaErrada'] as const;
 export type Cenario = (typeof CENARIOS)[number];
 
 export const CENARIO_PADRAO: Cenario = 'normal';

@@ -4,7 +4,7 @@
 
 [Executar todas as fases com Claude](duas-vms/EXECUCAO.md)
 
-**21/12/2026 · V0, V1 e V2 em validação.** Uma L4 por vez. [Decisões, riscos e fontes](duas-vms/DECISOES.md) · [Galeria das telas](duas-vms/TELAS.md)
+**22/12/2026 · V0, V1 e V2 em validação.** Uma L4 por vez. [Decisões, riscos e fontes](duas-vms/DECISOES.md) · [Galeria das telas](duas-vms/TELAS.md)
 
 | Fase | Resultado | Aceite | Estado |
 |---|---|---|---|

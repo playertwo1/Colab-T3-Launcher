@@ -9,6 +9,7 @@ import {
   ErroDrive,
   escolherPastaDrive,
   procurarDrive,
+  usarCandidataDrive,
   verificarSondaDrive,
 } from './drive';
 import type { DestinoLinkDrive, DestinoPastaDrive } from './contratos-drive';
@@ -28,6 +29,7 @@ const situacao = {
     raizEscolhidaAusente: false,
     nivel: 'atencao',
     detalhe: 'Nenhuma pasta Meu Drive acessível encontrada.',
+    raizSugerida: null,
   },
   candidatas: [],
   ultimoSync: null,
@@ -99,6 +101,21 @@ describe('escolherPastaDrive', () => {
     const escolha = await escolherPastaDrive();
 
     expect(escolha?.raizSalva).toBe('G:\\Meu Drive');
+  });
+});
+
+describe('usarCandidataDrive', () => {
+  it('manda só o índice, nunca um caminho, e valida a resposta', async () => {
+    invokeFalso.mockResolvedValueOnce({
+      versaoContrato: 1,
+      raizSalva: 'G:\\Meu Drive',
+      ultimoSync: null,
+      sonda: null,
+      aviso: { nivel: 'ok', texto: 'Salva.' },
+    });
+
+    await expect(usarCandidataDrive(2)).resolves.toMatchObject({ raizSalva: 'G:\\Meu Drive' });
+    expect(invokeFalso).toHaveBeenCalledWith('drive_usar_candidata', { indice: 2 });
   });
 });
 

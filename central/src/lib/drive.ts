@@ -19,6 +19,7 @@ import {
 
 const MENSAGEM_PROCURAR = 'Não foi possível verificar o Google Drive. Tente de novo.';
 const MENSAGEM_ESCOLHER = 'Não foi possível selecionar a pasta. Tente de novo.';
+const MENSAGEM_USAR = 'Não foi possível usar esta pasta. Tente de novo.';
 const MENSAGEM_SONDA_EMITIR = 'Não foi possível emitir a sonda. Tente de novo.';
 const MENSAGEM_SONDA_VERIFICAR = 'Não foi possível verificar a resposta da sonda. Tente de novo.';
 const MENSAGEM_ABRIR = 'Não foi possível abrir o item escolhido.';
@@ -87,6 +88,12 @@ export async function escolherPastaDrive(): Promise<EscolhaPastaDrive | null> {
   if (bruto === null) {
     return null;
   }
+  return lerEscolhaPastaDrive(bruto);
+}
+
+/** Salva a candidata da última procura, pela posição na lista. A tela não envia caminho. */
+export async function usarCandidataDrive(indice: number): Promise<EscolhaPastaDrive> {
+  const bruto = await chamar('drive_usar_candidata', { indice }, MENSAGEM_USAR);
   return lerEscolhaPastaDrive(bruto);
 }
 

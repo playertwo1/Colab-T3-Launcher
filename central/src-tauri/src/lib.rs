@@ -85,6 +85,7 @@ pub fn run() {
             consumo::consumo_historico,
             drive::drive_procurar,
             drive::drive_escolher_pasta,
+            drive::drive_usar_candidata,
             drive::drive_emitir_sonda,
             drive::drive_verificar_sonda,
             drive::drive_abrir_pasta,

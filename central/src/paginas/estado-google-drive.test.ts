@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResultadoSondaDrive, SituacaoDrive } from '../lib/contratos-drive';
 import {
+  candidataEmUso,
   chaveAcaoDrive,
   detalheRaizDrive,
   ESTADO_INICIAL_DRIVE,
@@ -17,6 +18,7 @@ import {
   sondaApresentada,
   textoDetalheCandidata,
   textoUltimoSync,
+  usarCandidataERelerDrive,
   type EstadoPaginaDrive,
 } from './estado-google-drive';
 
@@ -33,6 +35,7 @@ const situacaoSemRaiz: SituacaoDrive = {
     raizEscolhidaAusente: false,
     nivel: 'atencao',
     detalhe: 'Nenhuma pasta Meu Drive acessível encontrada.',
+    raizSugerida: null,
   },
   candidatas: [
     { caminho: 'D:\\Meu Drive', origem: 'Unidade D', acessivel: true, tempoEsgotado: false, detalhe: null },
@@ -54,6 +57,7 @@ const situacaoComRaiz: SituacaoDrive = {
     raizEscolhidaAusente: false,
     nivel: 'ok',
     detalhe: 'Pasta escolhida legível: D:\\Meu Drive',
+    raizSugerida: null,
   },
   sonda: { id: 'sonda-1', prazoLimiteUtc: '2026-12-20T12:10:00Z' },
 };
@@ -196,6 +200,37 @@ describe('habilitação e motivos', () => {
   });
 });
 
+describe('pasta salva acima do Meu Drive', () => {
+  const comSugestao: SituacaoDrive = {
+    ...situacaoComRaiz,
+    raizSalva: 'G:\\',
+    raiz: { ...situacaoComRaiz.raiz, raizEfetiva: 'G:\\', nivel: 'atencao', raizSugerida: 'G:\\Meu Drive' },
+  };
+
+  it('a linha da raiz não repete a frase do aviso', () => {
+    expect(detalheRaizDrive(comSugestao)).toBe('Escolhida manualmente (salva nos ajustes). Não é o Meu Drive.');
+  });
+
+  it('bloqueia abrir pasta e emitir sonda e diz qual pasta usar', () => {
+    const estado = comEstado({ situacao: comSugestao });
+
+    expect(podeAbrirPasta(estado)).toBe(false);
+    expect(podeEmitirSonda(estado)).toBe(false);
+    expect(motivoSemRaiz(estado)).toBe(
+      'A pasta salva não é o Meu Drive. Use G:\\Meu Drive para liberar estes botões.',
+    );
+  });
+
+  it('reconhece a pasta em uso sem diferenciar maiúsculas', () => {
+    const estado = comEstado({ situacao: situacaoComRaiz });
+    const [primeira, segunda] = situacaoComRaiz.candidatas;
+
+    expect(candidataEmUso(estado, { ...primeira!, caminho: 'd:\\meu drive' })).toBe(true);
+    expect(candidataEmUso(estado, segunda!)).toBe(false);
+    expect(candidataEmUso(comEstado({}), primeira!)).toBe(false);
+  });
+});
+
 describe('apresentação', () => {
   it('origem da raiz diz de onde ela veio', () => {
     expect(origemRaiz(situacaoComRaiz)).toBe('Escolhida manualmente (salva nos ajustes)');
@@ -307,6 +342,37 @@ describe('ações que chamam os comandos', () => {
     expect(resultado).toEqual({ tipo: 'cancelada' });
     expect(invokeFalso).toHaveBeenCalledTimes(1);
     expect(invokeFalso).toHaveBeenCalledWith('drive_escolher_pasta', {});
+  });
+
+  it('usar uma candidata salva pelo índice e relê a situação', async () => {
+    const escolha = {
+      versaoContrato: 1,
+      raizSalva: 'D:\\Meu Drive',
+      ultimoSync: null,
+      sonda: null,
+      aviso: { nivel: 'ok', texto: 'Salva.' },
+    };
+    invokeFalso.mockResolvedValueOnce(escolha).mockResolvedValueOnce(situacaoComRaiz);
+
+    const resultado = await usarCandidataERelerDrive(1);
+
+    expect(resultado.tipo).toBe('concluida');
+    expect(invokeFalso).toHaveBeenNthCalledWith(1, 'drive_usar_candidata', { indice: 1 });
+    expect(invokeFalso).toHaveBeenNthCalledWith(2, 'drive_procurar', {});
+  });
+
+  it('usar candidata com releitura falha devolve a escolha e o erro', async () => {
+    invokeFalso
+      .mockResolvedValueOnce({
+        versaoContrato: 1,
+        raizSalva: 'D:\\Meu Drive',
+        ultimoSync: null,
+        sonda: null,
+        aviso: { nivel: 'ok', texto: 'Salva.' },
+      })
+      .mockRejectedValueOnce({ codigo: 'falha', mensagem: 'Drive ocupado.' });
+
+    await expect(usarCandidataERelerDrive(0)).resolves.toMatchObject({ tipo: 'releituraFalhou' });
   });
 
   it('escolher pasta confirmada grava e relê a situação', async () => {

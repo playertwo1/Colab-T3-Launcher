@@ -28,6 +28,7 @@ function drive(extra: Partial<SituacaoDrive> = {}): SituacaoDrive {
       raizEscolhidaAusente: false,
       nivel: 'ok',
       detalhe: 'legível',
+      raizSugerida: null,
     },
     candidatas: [],
     ultimoSync: null,
@@ -130,6 +131,15 @@ describe('estado do preparo', () => {
   it('pasta achada sozinha, sem escolha salva, pede atenção', () => {
     const achada = drive({ raizSalva: null, raiz: { ...drive().raiz, escolhaUsuarioPrevaleceu: false } });
     expect(medida(verificado({ drive: { dados: achada, erro: null } }), 'pastaMeuDrive')?.estado).toBe('atencao');
+  });
+
+  it('pasta salva um nível acima do Meu Drive pede atenção e diz qual é', () => {
+    const errada = drive({ raiz: { ...drive().raiz, detalhe: 'O Meu Drive fica em X.', raizSugerida: 'X' } });
+    expect(medida(verificado({ drive: { dados: errada, erro: null } }), 'pastaMeuDrive')).toEqual({
+      estado: 'atencao',
+      rotulo: 'Pasta salva não é o Meu Drive',
+      detalhe: 'O Meu Drive fica em X.',
+    });
   });
 
   it('pasta salva ausente é erro', () => {

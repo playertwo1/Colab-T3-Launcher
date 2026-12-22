@@ -110,6 +110,9 @@ const medirPasta: Medidor = ({ drive }) => {
     return semResposta(null);
   }
   const { raiz, raizSalva } = drive.dados;
+  if (raiz.raizSugerida) {
+    return { estado: 'atencao', rotulo: 'Pasta salva não é o Meu Drive', detalhe: raiz.detalhe };
+  }
   if (raiz.raizEfetiva !== null) {
     return raizSalva !== null && raiz.escolhaUsuarioPrevaleceu
       ? { estado: 'ok', rotulo: 'Pasta escolhida e legível', detalhe: raiz.detalhe }

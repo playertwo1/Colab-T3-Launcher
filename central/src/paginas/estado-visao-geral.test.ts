@@ -39,7 +39,7 @@ const drive: SituacaoDrive = {
   versaoContrato: 1,
   raizSalva: null,
   cliente: { instalacao: 'instalado', execucao: 'emExecucao', nivel: 'ok', detalhe: 'Instalado e aberto neste PC.' },
-  raiz: { raizEfetiva: 'D:\\Meu Drive', escolhaUsuarioPrevaleceu: true, raizEscolhidaAusente: false, nivel: 'ok', detalhe: 'Pasta legível' },
+  raiz: { raizEfetiva: 'D:\\Meu Drive', escolhaUsuarioPrevaleceu: true, raizEscolhidaAusente: false, nivel: 'ok', detalhe: 'Pasta legível', raizSugerida: null },
   candidatas: [],
   ultimoSync: null,
   sonda: null,
@@ -50,7 +50,7 @@ const drive: SituacaoDrive = {
 
 const driveComErro: SituacaoDrive = {
   ...drive,
-  raiz: { raizEfetiva: null, escolhaUsuarioPrevaleceu: false, raizEscolhidaAusente: true, nivel: 'erro', detalhe: 'Pasta salva não existe mais.' },
+  raiz: { raizEfetiva: null, escolhaUsuarioPrevaleceu: false, raizEscolhidaAusente: true, nivel: 'erro', detalhe: 'Pasta salva não existe mais.', raizSugerida: null },
 };
 
 function sessaoComCartoes(openCode: 'ok' | 'atencao' | null, midia: 'ok' | 'atencao' | 'erro' | null): SessaoEstado {

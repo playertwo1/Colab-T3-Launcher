@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drive-usar-candidata"
+description = "Enables the drive_usar_candidata command without any pre-configured scope."
+commands.allow = ["drive_usar_candidata"]
+
+[[permission]]
+identifier = "deny-drive-usar-candidata"
+description = "Denies the drive_usar_candidata command without any pre-configured scope."
+commands.deny = ["drive_usar_candidata"]

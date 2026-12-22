@@ -19,7 +19,14 @@ interface PropsAviso {
   papel?: 'alert' | 'status';
   className?: string;
   /** Caminho para resolver o que o aviso descreve (ex.: abrir a página que corrige). */
-  acao?: { rotulo: string; aoAcionar: () => void };
+  acao?: {
+    rotulo: ReactNode;
+    aoAcionar: () => void;
+    /** Nome acessível quando o rótulo sozinho não diz o alvo. */
+    nome?: string;
+    desabilitada?: boolean;
+    principal?: boolean;
+  };
 }
 
 /** Faixa de aviso. O ícone e o rótulo do nível garantem que a informação não depende da cor. */
@@ -36,7 +43,13 @@ export function Aviso({ nivel, children, papel = 'status', className, acao }: Pr
         {children}
       </div>
       {acao && (
-        <Botao variante="fantasma" className="shrink-0" onClick={acao.aoAcionar}>
+        <Botao
+          variante={acao.principal ? 'primario' : 'fantasma'}
+          className="shrink-0"
+          onClick={acao.aoAcionar}
+          disabled={acao.desabilitada}
+          aria-label={acao.nome}
+        >
           {acao.rotulo}
         </Botao>
       )}
