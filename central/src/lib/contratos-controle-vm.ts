@@ -123,6 +123,9 @@ export function lerPerfisVm(valor: unknown): PerfisVm {
 export const ESTADOS_SESSAO_COLAB = ['desconhecido', 'parada', 'iniciando', 'pronta', 'naoRegistrada'] as const;
 export type EstadoSessaoColab = (typeof ESTADOS_SESSAO_COLAB)[number];
 
+export const STATUS_TUNEL = ['aberto', 'somentePorta', 'fechado', 'inativo', 'orfao', 'desconhecido'] as const;
+export type StatusTunel = (typeof STATUS_TUNEL)[number];
+
 /** Estado de `--status-json`. Texto ausente vem como "Desconhecido", nunca vazio. */
 export interface StatusVm {
   estado: EstadoSessaoColab;
@@ -130,9 +133,29 @@ export interface StatusVm {
   gpuTexto: string;
   vramTexto: string;
   ollamaTexto: string;
+  modelo: string | null;
+  portaLocal: number;
+  endpointUrl: string;
+  tunelAtivo: boolean | null;
+  portaSshAberta: boolean | null;
+  apiAcessivel: boolean | null;
+  statusTunel: StatusTunel;
+  statusTunelTexto: string;
+  ultimaLeitura: string | null;
   perfil: string | null;
   fase: string | null;
   nivel: NivelAviso;
+}
+
+function lerBooleanoOuNulo(registro: Registro, nome: string, caminho: string): boolean | null {
+  const valor = lerCampo(registro, nome, caminho);
+  if (valor === null) {
+    return null;
+  }
+  if (typeof valor !== 'boolean') {
+    throw new ContratoInvalidoError(`${caminho}.${nome}`, 'esperado booleano ou nulo');
+  }
+  return valor;
 }
 
 export function lerStatusVm(valor: unknown, caminho: string): StatusVm {
@@ -143,6 +166,15 @@ export function lerStatusVm(valor: unknown, caminho: string): StatusVm {
     gpuTexto: lerTexto(registro, 'gpuTexto', caminho),
     vramTexto: lerTexto(registro, 'vramTexto', caminho),
     ollamaTexto: lerTexto(registro, 'ollamaTexto', caminho),
+    modelo: lerTextoOuNulo(registro, 'modelo', caminho),
+    portaLocal: lerInteiro(registro, 'portaLocal', caminho),
+    endpointUrl: lerTexto(registro, 'endpointUrl', caminho),
+    tunelAtivo: lerBooleanoOuNulo(registro, 'tunelAtivo', caminho),
+    portaSshAberta: lerBooleanoOuNulo(registro, 'portaSshAberta', caminho),
+    apiAcessivel: lerBooleanoOuNulo(registro, 'apiAcessivel', caminho),
+    statusTunel: lerOpcao(lerCampo(registro, 'statusTunel', caminho), STATUS_TUNEL, `${caminho}.statusTunel`, 'status do túnel'),
+    statusTunelTexto: lerTexto(registro, 'statusTunelTexto', caminho),
+    ultimaLeitura: lerTextoOuNulo(registro, 'ultimaLeitura', caminho),
     perfil: lerTextoOuNulo(registro, 'perfil', caminho),
     fase: lerTextoOuNulo(registro, 'fase', caminho),
     nivel: lerNivelAviso(registro, 'nivel', caminho),
@@ -156,7 +188,7 @@ function lerStatusOuNulo(registro: Registro, caminho: string): StatusVm | null {
 
 // --- Operações --------------------------------------------------------------------------------
 
-export const TIPOS_OPERACAO_VM = ['iniciar', 'parar', 'status'] as const;
+export const TIPOS_OPERACAO_VM = ['iniciar', 'parar', 'status', 'reabrirTunel'] as const;
 export type TipoOperacaoVm = (typeof TIPOS_OPERACAO_VM)[number];
 
 export const RESULTADOS_OPERACAO_VM = ['sucesso', 'falha', 'cancelada'] as const;
@@ -348,4 +380,127 @@ export function lerEventoVm(valor: unknown): EventoVm {
       };
     }
   }
+}
+
+// --- Reabertura do túnel SSH, sonda de porta, teste de modelo e watchdog ----------------------
+
+export interface ResultadoReabrirTunel {
+  versaoContrato: 1;
+  idOperacao: string;
+  sucesso: boolean;
+  fase: string;
+  aviso: AvisoVm;
+  status: StatusVm | null;
+}
+
+export function lerResultadoReabrirTunel(valor: unknown): ResultadoReabrirTunel {
+  const registro = lerRegistro(valor, 'reabertura');
+  return {
+    versaoContrato: lerVersaoContrato(registro, 'reabertura'),
+    idOperacao: lerTexto(registro, 'idOperacao', 'reabertura'),
+    sucesso: lerBooleano(registro, 'sucesso', 'reabertura'),
+    fase: lerTexto(registro, 'fase', 'reabertura'),
+    aviso: lerAviso(lerCampo(registro, 'aviso', 'reabertura'), 'reabertura.aviso'),
+    status: lerStatusOuNulo(registro, 'reabertura'),
+  };
+}
+
+export interface SondaPorta {
+  versaoContrato: 1;
+  porta: number;
+  endpointUrl: string;
+  portaAberta: boolean;
+  apiRespondendo: boolean;
+  modelos: string[];
+  latenciaMs: number | null;
+  detalhe: string;
+}
+
+export function lerSondaPorta(valor: unknown, caminho = 'sondaPorta'): SondaPorta {
+  const registro = lerRegistro(valor, caminho);
+  return {
+    versaoContrato: lerVersaoContrato(registro, caminho),
+    porta: lerInteiro(registro, 'porta', caminho),
+    endpointUrl: lerTexto(registro, 'endpointUrl', caminho),
+    portaAberta: lerBooleano(registro, 'portaAberta', caminho),
+    apiRespondendo: lerBooleano(registro, 'apiRespondendo', caminho),
+    modelos: lerLista(registro, 'modelos', caminho).map((modelo, i) => {
+      if (typeof modelo !== 'string') {
+        throw new ContratoInvalidoError(`${caminho}.modelos[${i}]`, 'esperado texto');
+      }
+      return modelo;
+    }),
+    latenciaMs: lerInteiroOuNulo(registro, 'latenciaMs', caminho),
+    detalhe: lerTexto(registro, 'detalhe', caminho),
+  };
+}
+
+export interface ResultadoTesteModelo {
+  versaoContrato: 1;
+  sucesso: boolean;
+  modelo: string;
+  resposta: string | null;
+  latenciaMs: number | null;
+  detalhe: string;
+}
+
+export function lerResultadoTesteModelo(valor: unknown): ResultadoTesteModelo {
+  const registro = lerRegistro(valor, 'testeModelo');
+  return {
+    versaoContrato: lerVersaoContrato(registro, 'testeModelo'),
+    sucesso: lerBooleano(registro, 'sucesso', 'testeModelo'),
+    modelo: lerTexto(registro, 'modelo', 'testeModelo'),
+    resposta: lerTextoOuNulo(registro, 'resposta', 'testeModelo'),
+    latenciaMs: lerInteiroOuNulo(registro, 'latenciaMs', 'testeModelo'),
+    detalhe: lerTexto(registro, 'detalhe', 'testeModelo'),
+  };
+}
+
+export const TIPOS_ALERTA_WATCHDOG = ['vmFechou', 'tunelCaiu', 'apiSemResposta', 'falhaConsulta'] as const;
+export type TipoAlertaWatchdog = (typeof TIPOS_ALERTA_WATCHDOG)[number];
+
+export interface AlertaWatchdog {
+  tipo: TipoAlertaWatchdog;
+  nivel: NivelAviso;
+  mensagem: string;
+}
+
+function lerAlertaWatchdogOuNulo(registro: Registro, caminho: string): AlertaWatchdog | null {
+  const valor = lerCampo(registro, 'alerta', caminho);
+  if (valor === null) {
+    return null;
+  }
+  const obj = lerRegistro(valor, `${caminho}.alerta`);
+  return {
+    tipo: lerOpcao(lerCampo(obj, 'tipo', `${caminho}.alerta`), TIPOS_ALERTA_WATCHDOG, `${caminho}.alerta.tipo`, 'alerta'),
+    nivel: lerNivelAviso(obj, 'nivel', `${caminho}.alerta`),
+    mensagem: lerTexto(obj, 'mensagem', `${caminho}.alerta`),
+  };
+}
+
+export interface SituacaoWatchdog {
+  versaoContrato: 1;
+  ativo: boolean;
+  intervaloSegundos: number;
+  verificando: boolean;
+  ultimaVerificacaoUtc: string | null;
+  statusVm: StatusVm | null;
+  sondaPorta: SondaPorta | null;
+  alerta: AlertaWatchdog | null;
+}
+
+export function lerSituacaoWatchdog(valor: unknown): SituacaoWatchdog {
+  const registro = lerRegistro(valor, 'watchdog');
+  const statusVmBruto = lerCampo(registro, 'statusVm', 'watchdog');
+  const sondaBruta = lerCampo(registro, 'sondaPorta', 'watchdog');
+  return {
+    versaoContrato: lerVersaoContrato(registro, 'watchdog'),
+    ativo: lerBooleano(registro, 'ativo', 'watchdog'),
+    intervaloSegundos: lerInteiro(registro, 'intervaloSegundos', 'watchdog'),
+    verificando: lerBooleano(registro, 'verificando', 'watchdog'),
+    ultimaVerificacaoUtc: lerTextoOuNulo(registro, 'ultimaVerificacaoUtc', 'watchdog'),
+    statusVm: statusVmBruto === null ? null : lerStatusVm(statusVmBruto, 'watchdog.statusVm'),
+    sondaPorta: sondaBruta === null ? null : lerSondaPorta(sondaBruta, 'watchdog.sondaPorta'),
+    alerta: lerAlertaWatchdogOuNulo(registro, 'watchdog'),
+  };
 }

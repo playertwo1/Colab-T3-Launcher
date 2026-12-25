@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vm-watchdog-iniciar"
+description = "Enables the vm_watchdog_iniciar command without any pre-configured scope."
+commands.allow = ["vm_watchdog_iniciar"]
+
+[[permission]]
+identifier = "deny-vm-watchdog-iniciar"
+description = "Denies the vm_watchdog_iniciar command without any pre-configured scope."
+commands.deny = ["vm_watchdog_iniciar"]

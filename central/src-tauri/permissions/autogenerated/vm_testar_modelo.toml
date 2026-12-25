@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vm-testar-modelo"
+description = "Enables the vm_testar_modelo command without any pre-configured scope."
+commands.allow = ["vm_testar_modelo"]
+
+[[permission]]
+identifier = "deny-vm-testar-modelo"
+description = "Denies the vm_testar_modelo command without any pre-configured scope."
+commands.deny = ["vm_testar_modelo"]

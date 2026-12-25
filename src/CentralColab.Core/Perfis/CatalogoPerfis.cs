@@ -12,7 +12,7 @@ public static class CatalogoPerfis
 {
     public static IReadOnlyList<PerfilColab> Todos { get; } =
     [
-        new(1, "Gemma 4 26B Q4 / L4", "L4", "gemma4:26b-a4b-it-q4_K_M", 21500, 4096),
+        new(1, "Gemma 4 26B Q4 / L4 (32K)", "L4", "gemma4:26b-a4b-it-q4_K_M", 21500, 32768),
         new(2, "Gemma 4 26B Q8 / A100", "A100", "gemma4:26b-a4b-it-q8_0", 35000, 4096),
         new(3, "Qwen3-Coder-Next 80B Q4 / H100", "H100", "qwen3-coder-next:q4_K_M", 70000, 8192),
         new(4, "Gemma 4 12B Q4 / G4", "G4", "gemma4:12b-it-q4_K_M", 13000, 4096),

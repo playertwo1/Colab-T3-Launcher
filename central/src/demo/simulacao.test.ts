@@ -11,8 +11,12 @@ import {
   lerOperacaoIniciada,
   lerPerfisVm,
   lerResultadoPararVm,
+  lerResultadoReabrirTunel,
   lerResultadoStatusVm,
+  lerResultadoTesteModelo,
   lerSituacaoControleVm,
+  lerSituacaoWatchdog,
+  lerSondaPorta,
 } from '../lib/contratos-controle-vm';
 import {
   lerEscolhaPastaDrive,
@@ -66,6 +70,12 @@ const LEITORES: Record<string, Leitor | 'vazio'> = {
   vm_cancelar_espera: lerCancelamentoVm,
   vm_parar: lerResultadoPararVm,
   vm_situacao: lerSituacaoControleVm,
+  vm_reabrir_tunel: lerResultadoReabrirTunel,
+  vm_sondar_porta: (valor) => lerSondaPorta(valor),
+  vm_testar_modelo: lerResultadoTesteModelo,
+  vm_watchdog_situacao: lerSituacaoWatchdog,
+  vm_watchdog_iniciar: lerSituacaoWatchdog,
+  vm_watchdog_parar: lerSituacaoWatchdog,
   vm_configurar_opencode: 'vazio',
   vm_abrir_central_antiga: 'vazio',
   sessao_estado: lerSessaoEstado,
@@ -87,8 +97,10 @@ const ARGUMENTOS: Record<string, Record<string, unknown>> = {
   drive_usar_candidata: { indice: 0 },
   drive_abrir_pasta: { destino: 'raiz' },
   drive_abrir_link: { destino: 'meuDriveWeb' },
-  vm_iniciar: { perfil: 2, confirmado: true },
+  vm_iniciar: { perfil: 1, confirmado: true },
   vm_parar: { confirmado: true },
+  vm_testar_modelo: { modelo: 'gemma4:26b-a4b-it-q4_K_M' },
+  vm_watchdog_iniciar: { intervaloSegundos: 25 },
   sessao_abrir_notebook: { modalidade: 'openCode', confirmado: false },
   troca_iniciar: { destino: 'midia' },
   troca_retomar: { confirmacaoNavegador: true },
@@ -178,9 +190,11 @@ describe('cenários do modo de demonstração', () => {
         }
         if (!resultado.ok) {
           // Recusas esperadas: o cenário vazio não tem launcher; o lento já tem uma VM iniciando,
-          // então um novo início é recusado (operacaoVmEmAndamento).
+          // então um novo início ou reabertura de túnel é recusado (operacaoVmEmAndamento).
           const esperada =
-            cenario === 'vazio' || (cenario === 'lento' && resultado.comando === 'vm_iniciar');
+            cenario === 'vazio' ||
+            (cenario === 'lento' &&
+              (resultado.comando === 'vm_iniciar' || resultado.comando === 'vm_reabrir_tunel'));
           expect(esperada, `${resultado.comando} recusou em ${cenario}`).toBe(true);
           validarErro(resultado.comando, resultado.erro);
           continue;

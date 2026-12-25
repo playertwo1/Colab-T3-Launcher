@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vm-reabrir-tunel"
+description = "Enables the vm_reabrir_tunel command without any pre-configured scope."
+commands.allow = ["vm_reabrir_tunel"]
+
+[[permission]]
+identifier = "deny-vm-reabrir-tunel"
+description = "Denies the vm_reabrir_tunel command without any pre-configured scope."
+commands.deny = ["vm_reabrir_tunel"]

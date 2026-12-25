@@ -1,20 +1,14 @@
 import {
   Bot,
-  Film,
   Gauge,
-  HardDrive,
   LayoutDashboard,
-  Layers,
   Settings,
-  ShieldCheck,
-  SquareTerminal,
   Stethoscope,
   type LucideIcon,
 } from 'lucide-react';
 
 /**
- * Mesmas páginas e a mesma ordem de `src/CentralColab.App/Paginas/CatalogoPaginas.cs`.
- * `migrada: false` mostra o aviso de "use a versão WPF" até a página ser portada.
+ * Catálogo enxuto do MVP: foco na VM do Colab via WSL, túnel SSH local, consumo de UC e OpenCode/T3 Code.
  */
 export interface PaginaCatalogo {
   slug: string;
@@ -25,21 +19,16 @@ export interface PaginaCatalogo {
 }
 
 export const PAGINAS = [
-  { slug: 'visao-geral', nome: 'Visão geral', icone: LayoutDashboard, migrada: true, grupo: 'principal' },
-  { slug: 'sessao', nome: 'Sessão', icone: SquareTerminal, migrada: true, grupo: 'principal' },
-  { slug: 'google-drive', nome: 'Google Drive', icone: HardDrive, migrada: true, grupo: 'principal' },
-  { slug: 'consumo', nome: 'Consumo', icone: Gauge, migrada: true, grupo: 'principal' },
-  { slug: 'opencode', nome: 'OpenCode', icone: Bot, migrada: true, grupo: 'principal' },
-  { slug: 'midia-av1', nome: 'Mídia AV1', icone: Film, migrada: true, grupo: 'principal' },
-  { slug: 't3-code', nome: 'T3 Code', icone: Layers, migrada: true, grupo: 'principal' },
-  { slug: 'diagnostico', nome: 'Diagnóstico', icone: Stethoscope, migrada: true, grupo: 'principal' },
-  { slug: 'compatibilidade', nome: 'Compatibilidade', icone: ShieldCheck, migrada: true, grupo: 'rodape' },
+  { slug: 'painel-vm', nome: 'Painel da VM', icone: LayoutDashboard, migrada: true, grupo: 'principal' },
+  { slug: 'consumo', nome: 'Consumo (UC)', icone: Gauge, migrada: true, grupo: 'principal' },
+  { slug: 'opencode-t3', nome: 'OpenCode e T3', icone: Bot, migrada: true, grupo: 'principal' },
+  { slug: 'diagnostico', nome: 'Diagnóstico', icone: Stethoscope, migrada: true, grupo: 'rodape' },
   { slug: 'configuracoes', nome: 'Configurações', icone: Settings, migrada: true, grupo: 'rodape' },
 ] as const satisfies readonly PaginaCatalogo[];
 
 export type SlugPagina = (typeof PAGINAS)[number]['slug'];
 
-export const PAGINA_INICIAL: SlugPagina = 'diagnostico';
+export const PAGINA_INICIAL: SlugPagina = 'painel-vm';
 
 export function buscarPagina(slug: SlugPagina): PaginaCatalogo {
   const pagina = PAGINAS.find((item) => item.slug === slug);

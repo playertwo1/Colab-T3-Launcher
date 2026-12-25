@@ -42,7 +42,7 @@ $ollama = [ordered]@{
     name='Ollama (Colab)'
     options=[ordered]@{baseURL='http://127.0.0.1:18100/v1';apiKey='ollama'}
     models=[ordered]@{
-        'gemma4:26b-a4b-it-q4_K_M'=@{name='Gemma 4 26B Q4 (Colab L4)'}
+        'gemma4:26b-a4b-it-q4_K_M'=@{name='Gemma 4 26B Q4 / L4 (32K)';limit=@{context=32768;output=8192}}
         'gemma4:26b-a4b-it-q8_0'=@{name='Gemma 4 26B Q8 (Colab A100)'}
         'qwen3-coder-next:q4_K_M'=@{name='Qwen3-Coder-Next 80B (Colab H100)'}
         'gemma4:12b-it-q4_K_M'=@{name='Gemma 4 12B Q4 (Colab G4)'}

@@ -81,8 +81,11 @@ export function instrucaoAposResultado(resultado: ResultadoFechamento): Instruca
   };
 }
 
-/** Só aceita um slug do catálogo: o texto vem do Rust e não pode levar a uma página inventada. */
+/** Só aceita um slug do catálogo; mantém compatibilidade caso um evento antigo indique `compatibilidade`. */
 export function ehSlugConhecido(valor: string): SlugPagina | null {
+  if (valor === 'compatibilidade') {
+    return 'painel-vm';
+  }
   return PAGINAS.some((pagina) => pagina.slug === valor) ? (valor as SlugPagina) : null;
 }
 

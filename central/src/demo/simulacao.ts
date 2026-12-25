@@ -42,6 +42,12 @@ export const COMANDOS_SIMULADOS = [
   'vm_cancelar_espera',
   'vm_parar',
   'vm_situacao',
+  'vm_reabrir_tunel',
+  'vm_sondar_porta',
+  'vm_testar_modelo',
+  'vm_watchdog_situacao',
+  'vm_watchdog_iniciar',
+  'vm_watchdog_parar',
   'vm_configurar_opencode',
   'vm_abrir_central_antiga',
   'sessao_estado',
@@ -59,7 +65,7 @@ export const COMANDOS_SIMULADOS = [
 /** Atraso de cada chamada no cenário `lento`. */
 export const ATRASO_CENARIO_LENTO_MS = 4000;
 
-const PERFIL_PADRAO = 2;
+const PERFIL_PADRAO = 1;
 const OPERACAO_LENTA_ID = 'op-lenta-001';
 const TOTAL_LINHAS_LENTAS = 28;
 const MENSAGEM_DECIMAL = 'Informe um número positivo ou deixe em branco.';
@@ -89,6 +95,8 @@ interface EstadoSimulado {
   ajustes: AjustesUsuario;
   monitorando: boolean;
   geracaoMonitor: number;
+  watchdogAtivo: boolean;
+  watchdogIntervalo: number;
   sondaEmitida: boolean;
   verificacoesSonda: number;
   /** Só o cenário `pastaErrada` usa: a pessoa já salvou o Meu Drive certo. */
@@ -130,6 +138,12 @@ const ERROS_DEMO: Record<string, unknown> = {
   vm_cancelar_espera: erro('falha', 'Não foi possível cancelar a espera.'),
   vm_parar: erro('falha', 'Não foi possível parar a VM.'),
   vm_situacao: erro('falha', 'Não foi possível ler a situação da VM.'),
+  vm_reabrir_tunel: erro('falha', 'Não foi possível reabrir o túnel SSH.'),
+  vm_sondar_porta: erro('falha', 'Não foi possível testar a porta local do túnel.'),
+  vm_testar_modelo: erro('falha', 'Não foi possível testar a resposta do modelo.'),
+  vm_watchdog_situacao: erro('falha', 'Não foi possível ler o monitoramento automático.'),
+  vm_watchdog_iniciar: erro('falha', 'Não foi possível ativar o monitoramento automático.'),
+  vm_watchdog_parar: erro('falha', 'Não foi possível pausar o monitoramento automático.'),
   vm_configurar_opencode: erro('falha', 'Não foi possível abrir a configuração do OpenCode.'),
   vm_abrir_central_antiga: erro('falha', 'Não foi possível abrir a central antiga.'),
   sessao_estado: erro('falha', 'Não consegui atualizar o estado da sessão.'),
@@ -179,6 +193,8 @@ export function criarSimulacao(cenario: Cenario, opcoes: OpcoesSimulacao): Simul
     ajustes: vazio ? d.ajustesVazios() : d.ajustesNormais(),
     monitorando: false,
     geracaoMonitor: 0,
+    watchdogAtivo: !vazio && !lento,
+    watchdogIntervalo: 25,
     sondaEmitida: false,
     verificacoesSonda: 0,
     pastaCorrigida: false,
@@ -504,6 +520,64 @@ export function criarSimulacao(cenario: Cenario, opcoes: OpcoesSimulacao): Simul
           resumo: estado.operacao ? 'Início em andamento.' : estado.vmLigada ? 'VM pronta para uso.' : 'VM parada.',
           nivelResumo: estado.operacao ? 'andamento' : 'ok',
           aviso: null,
+        });
+      case 'vm_reabrir_tunel': {
+        if (vazio) {
+          throw erro('launcherAusente', 'Launcher do Colab-T3 não encontrado.');
+        }
+        if (estado.operacao) {
+          throw erro('operacaoVmEmAndamento', 'Já existe uma operação de VM em andamento.');
+        }
+        estado.fase = 'Túnel SSH reaberto';
+        return {
+          versaoContrato: 1,
+          idOperacao: 'tunel-demo-001',
+          sucesso: true,
+          fase: 'Túnel SSH reaberto',
+          aviso: d.avisoVm('ok', `Túnel SSH reaberto (simulação). ${d.AVISO_SIMULACAO}`),
+          status: statusAtual(),
+        };
+      }
+      case 'vm_sondar_porta':
+        return estado.vmLigada ? d.sondaPortaNormal() : d.sondaPortaFechada();
+      case 'vm_testar_modelo': {
+        const modelo =
+          typeof argumentos.modelo === 'string' && argumentos.modelo.trim() !== ''
+            ? argumentos.modelo.trim()
+            : 'gemma4:26b-a4b-it-q4_K_M';
+        return d.resultadoTesteModeloNormal(modelo);
+      }
+      case 'vm_watchdog_situacao':
+        return d.situacaoWatchdogDemo({
+          ativo: estado.watchdogAtivo,
+          intervaloSegundos: estado.watchdogIntervalo,
+          agora: relogio(),
+          statusVm: statusAtual(),
+          aberta: estado.vmLigada,
+        });
+      case 'vm_watchdog_iniciar': {
+        const intervalo =
+          typeof argumentos.intervaloSegundos === 'number' && Number.isInteger(argumentos.intervaloSegundos)
+            ? Math.min(300, Math.max(10, argumentos.intervaloSegundos))
+            : estado.watchdogIntervalo;
+        estado.watchdogAtivo = true;
+        estado.watchdogIntervalo = intervalo;
+        return d.situacaoWatchdogDemo({
+          ativo: true,
+          intervaloSegundos: intervalo,
+          agora: relogio(),
+          statusVm: statusAtual(),
+          aberta: estado.vmLigada,
+        });
+      }
+      case 'vm_watchdog_parar':
+        estado.watchdogAtivo = false;
+        return d.situacaoWatchdogDemo({
+          ativo: false,
+          intervaloSegundos: estado.watchdogIntervalo,
+          agora: relogio(),
+          statusVm: statusAtual(),
+          aberta: estado.vmLigada,
         });
       case 'vm_configurar_opencode':
       case 'vm_abrir_central_antiga':

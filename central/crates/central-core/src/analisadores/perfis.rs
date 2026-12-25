@@ -29,11 +29,11 @@ impl CatalogoPerfis {
     pub const TODOS: &'static [PerfilColab] = &[
         PerfilColab {
             indice: 1,
-            nome: "Gemma 4 26B Q4 / L4",
+            nome: "Gemma 4 26B Q4 / L4 (32K)",
             gpu: "L4",
             modelo: "gemma4:26b-a4b-it-q4_K_M",
             vram_minima_mib: 21500,
-            contexto: 4096,
+            contexto: 32768,
         },
         PerfilColab {
             indice: 2,

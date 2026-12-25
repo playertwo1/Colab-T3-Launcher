@@ -6,27 +6,35 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
 
+use central_core::analisadores::perfis::CatalogoPerfis;
+use central_core::powershell::candidatos_powershell7;
+use central_core::tunel::{sondar_porta_local, testar_modelo_local, PORTA_LOCAL_PADRAO};
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use crate::comum::{CodigoErro, ErroComando};
+use crate::consumo::VERSAO_CONTRATO;
 use crate::estado::EstadoApp;
 use crate::janela::{
     decidir_fechamento, motivo_do_fechamento, pedido_de_fechamento, DecisaoFechamento, ResultadoFechamentoDto,
     EVENTO_FECHAMENTO,
 };
-use central_core::powershell::candidatos_powershell7;
-
 use crate::launcher::{abrir_central_antiga, abrir_configurar_opencode, LancadorSistema};
 use crate::sessao::{
     CancelamentoTrocaDto, ConferenciaSessoesDto, ModalidadeDto, ResultadoAbrirNotebookDto, SessaoEstadoDto,
 };
 use crate::vm_controle::{
     perfis_do_catalogo, CancelamentoVmDto, OperacaoIniciadaDto, PerfisVmDto, ResultadoPararVmDto,
-    ResultadoStatusVmDto, SituacaoVmControleDto,
+    ResultadoReabrirTunelDto, ResultadoStatusVmDto, SituacaoVmControleDto,
+};
+use crate::watchdog::{
+    ResultadoTesteModeloDto, SituacaoWatchdogDto, SondaPortaDto, TIMEOUT_SONDA_PORTA,
 };
 
 const MENSAGEM_FALHA_GERAL: &str = "Falha interna ao executar a operação.";
+const TIMEOUT_TESTE_MODELO: Duration = Duration::from_secs(45);
 
 fn launcher(estado: &EstadoApp) -> Result<PathBuf, ErroComando> {
     estado
@@ -35,7 +43,7 @@ fn launcher(estado: &EstadoApp) -> Result<PathBuf, ErroComando> {
         .map_err(|motivo| ErroComando::new(CodigoErro::LauncherAusente, motivo))
 }
 
-// --- Compatibilidade ------------------------------------------------------------------------
+// --- Painel da VM / Compatibilidade ---------------------------------------------------------
 
 /// Catálogo dos sete perfis (`CatalogoPerfis`).
 #[tauri::command]
@@ -78,6 +86,79 @@ pub async fn vm_parar(
 #[tauri::command]
 pub async fn vm_situacao(estado: State<'_, EstadoApp>) -> Result<SituacaoVmControleDto, ErroComando> {
     Ok(estado.vm.situacao())
+}
+
+/// Reabre o túnel SSH local sem recriar a VM (`--reconnect-tunnel`).
+#[tauri::command]
+pub async fn vm_reabrir_tunel(
+    estado: State<'_, EstadoApp>,
+) -> Result<ResultadoReabrirTunelDto, ErroComando> {
+    estado.vm.reabrir_tunel().await
+}
+
+/// Testa se a porta local do túnel (`127.0.0.1:18100`) está aberta e responde `/v1/models`.
+#[tauri::command]
+pub async fn vm_sondar_porta() -> Result<SondaPortaDto, ErroComando> {
+    tauri::async_runtime::spawn_blocking(|| {
+        SondaPortaDto::from(sondar_porta_local(PORTA_LOCAL_PADRAO, TIMEOUT_SONDA_PORTA))
+    })
+    .await
+    .map_err(|_| ErroComando::falha(MENSAGEM_FALHA_GERAL))
+}
+
+/// Envia uma pergunta rápida para `POST /v1/chat/completions` na porta local.
+#[tauri::command]
+pub async fn vm_testar_modelo(
+    modelo: Option<String>,
+    estado: State<'_, EstadoApp>,
+) -> Result<ResultadoTesteModeloDto, ErroComando> {
+    let modelo_alvo = modelo
+        .map(|m| m.trim().to_owned())
+        .filter(|m| !m.is_empty())
+        .or_else(|| estado.vm.ultimo_modelo())
+        .or_else(|| CatalogoPerfis::obter_por_indice(1).map(|p| p.modelo.to_owned()))
+        .unwrap_or_else(|| "gemma4:26b-a4b-it-q4_K_M".to_owned());
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = testar_modelo_local(PORTA_LOCAL_PADRAO, &modelo_alvo, TIMEOUT_TESTE_MODELO);
+        ResultadoTesteModeloDto {
+            versao_contrato: VERSAO_CONTRATO,
+            sucesso: res.sucesso,
+            modelo: res.modelo,
+            resposta: res.resposta,
+            latencia_ms: res.latencia_ms,
+            detalhe: res.detalhe,
+        }
+    })
+    .await
+    .map_err(|_| ErroComando::falha(MENSAGEM_FALHA_GERAL))
+}
+
+/// Situação atual do watchdog de VM, porta SSH e API.
+#[tauri::command]
+pub async fn vm_watchdog_situacao(
+    estado: State<'_, EstadoApp>,
+) -> Result<SituacaoWatchdogDto, ErroComando> {
+    Ok(estado.watchdog.situacao())
+}
+
+/// Inicia ou reinicia o watchdog periódico com o intervalo informado (10–300 s).
+#[tauri::command]
+pub async fn vm_watchdog_iniciar(
+    intervalo_segundos: Option<u32>,
+    estado: State<'_, EstadoApp>,
+) -> Result<SituacaoWatchdogDto, ErroComando> {
+    Ok(estado
+        .watchdog
+        .iniciar(Arc::clone(&estado.vm), intervalo_segundos))
+}
+
+/// Pausa o watchdog periódico.
+#[tauri::command]
+pub async fn vm_watchdog_parar(
+    estado: State<'_, EstadoApp>,
+) -> Result<SituacaoWatchdogDto, ErroComando> {
+    Ok(estado.watchdog.parar())
 }
 
 /// Abre `configurar-opencode.ps1` do launcher no PowerShell 7.

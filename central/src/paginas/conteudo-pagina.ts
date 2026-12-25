@@ -4,32 +4,20 @@
 import type { SlugPagina } from './catalogo';
 
 export type ConteudoPaginaId =
-  | 'visao-geral'
-  | 'sessao'
-  | 'compatibilidade'
-  | 'diagnostico'
+  | 'painel-vm'
   | 'consumo'
-  | 'configuracoes'
-  | 'google-drive'
-  | 'opencode'
-  | 'midia-av1'
-  | 't3-code'
-  | 'nao-migrada';
+  | 'opencode-t3'
+  | 'diagnostico'
+  | 'configuracoes';
 
-const CONTEUDO_POR_SLUG: Partial<Record<SlugPagina, ConteudoPaginaId>> = {
-  'visao-geral': 'visao-geral',
-  sessao: 'sessao',
-  compatibilidade: 'compatibilidade',
-  diagnostico: 'diagnostico',
+const CONTEUDO_POR_SLUG: Record<SlugPagina, ConteudoPaginaId> = {
+  'painel-vm': 'painel-vm',
   consumo: 'consumo',
+  'opencode-t3': 'opencode-t3',
+  diagnostico: 'diagnostico',
   configuracoes: 'configuracoes',
-  'google-drive': 'google-drive',
-  opencode: 'opencode',
-  'midia-av1': 'midia-av1',
-  't3-code': 't3-code',
 };
 
-/** Páginas sem portagem (ou ainda não listadas acima) mostram o aviso de "use a versão WPF". */
 export function conteudoDaPagina(slug: SlugPagina): ConteudoPaginaId {
-  return CONTEUDO_POR_SLUG[slug] ?? 'nao-migrada';
+  return CONTEUDO_POR_SLUG[slug];
 }

@@ -18,7 +18,7 @@ fi
 if ! command -v ollama >/dev/null; then
   curl -fsSL https://ollama.com/install.sh | sh
 fi
-export OLLAMA_HOST="127.0.0.1:$port" OLLAMA_CONTEXT_LENGTH="$ctx" OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1
+export OLLAMA_HOST="127.0.0.1:$port" OLLAMA_CONTEXT_LENGTH="$ctx" OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_KEEP_ALIVE=-1
 if [[ "$model" == muse-glimmer-1.5:30b-q4_K ]]; then
   export OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q4_0
   echo "Muse experimental: contexto $ctx, Flash Attention e cache KV q4_0."
@@ -58,7 +58,7 @@ url, model, context = sys.argv[1:]
 muse = model == "muse-glimmer-1.5:30b-q4_K"
 req = urllib.request.Request(url + "/api/chat", data=json.dumps({
     "model": model, "messages": [{"role":"user", "content":"Responda somente: OK."}],
-    "stream": False, "think": "low" if muse else False, "options": {"num_ctx": int(context), "num_predict": 96}
+    "stream": False, "keep_alive": -1, "think": "low" if muse else False, "options": {"num_ctx": int(context), "num_predict": 96}
 }).encode(), headers={"Content-Type":"application/json"})
 try:
     with urllib.request.urlopen(req, timeout=600) as res:

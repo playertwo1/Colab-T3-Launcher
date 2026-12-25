@@ -65,7 +65,7 @@ describe('evento de fechamento', () => {
       tipo: 'mostrarFalha',
       titulo: 'Encerramento não confirmado',
       aviso: naoConfirmado.aviso,
-      irPara: 'compatibilidade',
+      irPara: 'painel-vm',
     });
     const depois = reduzirFechamento(ESTADO_INICIAL_FECHAMENTO, { tipo: 'decidiu', resultado: naoConfirmado });
     expect(depois.resultado?.titulo).toBe('Encerramento não confirmado');

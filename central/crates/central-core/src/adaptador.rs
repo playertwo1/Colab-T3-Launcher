@@ -48,6 +48,7 @@ pub const ARQUIVO_SCRIPT: &str = "colab-t3.sh";
 /// Tempos limite do C# (`ColabAdaptador`).
 const TIMEOUT_STATUS: Duration = Duration::from_secs(45);
 const TIMEOUT_PARAR: Duration = Duration::from_secs(150);
+const TIMEOUT_RECONECTAR: Duration = Duration::from_secs(75);
 /// A CLI espera 30 s pelo cofre bloqueado antes de dizer que falta login.
 const TIMEOUT_CONSUMO: Duration = Duration::from_secs(75);
 
@@ -168,6 +169,15 @@ pub struct ResultadoCancelarReserva {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResultadoParar {
     pub confirmada: bool,
+    pub status_posterior: Option<StatusColab>,
+    pub resultado_processo: Option<ResultadoProcesso>,
+    pub mensagem: String,
+}
+
+/// Resultado de `reabrir_tunel` (`--reconnect-tunnel`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResultadoReabrirTunel {
+    pub sucesso: bool,
     pub status_posterior: Option<StatusColab>,
     pub resultado_processo: Option<ResultadoProcesso>,
     pub mensagem: String,
@@ -477,6 +487,56 @@ impl<E: IniciadorProcesso> ColabAdaptador<E> {
         }
     }
 
+    /// Reabre o túnel SSH local com `--reconnect-tunnel` (timeout 75 s) e consulta o status.
+    pub async fn reabrir_tunel(&self, cancelamento: &CancellationToken) -> ResultadoReabrirTunel {
+        let req = self.criar_requisicao(
+            &["--reconnect-tunnel"],
+            false,
+            Some(TIMEOUT_RECONECTAR),
+            None,
+            None,
+        );
+        let resultado = self.porta.executar(&req, cancelamento).await;
+
+        if !resultado.sucesso() {
+            let mensagem = match resultado.estado {
+                EstadoExecucaoProcesso::ExecutavelAusente => {
+                    "WSL não encontrado para reabrir o túnel SSH."
+                }
+                EstadoExecucaoProcesso::TempoEsgotado => {
+                    "Tempo esgotado ao tentar reabrir o túnel SSH."
+                }
+                EstadoExecucaoProcesso::Cancelado => "Reabertura do túnel SSH cancelada.",
+                _ => "Não foi possível reabrir o túnel SSH. Confira se a VM segue ativa no Colab.",
+            };
+            let status_posterior = self.consultar_status(cancelamento).await.status;
+            return ResultadoReabrirTunel {
+                sucesso: false,
+                status_posterior,
+                resultado_processo: Some(expor(resultado)),
+                mensagem: mensagem.to_string(),
+            };
+        }
+
+        let status_posterior = self.consultar_status(cancelamento).await.status;
+        let mensagem = if status_posterior
+            .as_ref()
+            .and_then(|s| s.api_windows_acessivel)
+            == Some(true)
+        {
+            "Túnel SSH reaberto e API local confirmada."
+        } else {
+            "Comando de reabertura concluído, mas a API local ainda não foi confirmada no status."
+        };
+
+        ResultadoReabrirTunel {
+            sucesso: true,
+            status_posterior,
+            resultado_processo: Some(expor(resultado)),
+            mensagem: mensagem.to_string(),
+        }
+    }
+
     /// Consulta saldo e atribuições com `bash -lc "colab usage"` e stdin fechado (timeout 75 s).
     pub async fn consultar_consumo(&self, cancelamento: &CancellationToken) -> LeituraConsumo {
         let req = RequisicaoProcesso {
@@ -589,6 +649,7 @@ fn sanear_status(status: &mut StatusColab) {
         &mut status.gpu_real,
         &mut status.processador_ollama,
         &mut status.status_telemetria,
+        &mut status.status_tunel,
         &mut status.fase,
     ];
     for campo in campos {
@@ -596,6 +657,8 @@ fn sanear_status(status: &mut StatusColab) {
             *texto = sanitizar(texto.as_str());
         }
     }
+    // Nunca passa `endpoint_url` por `sanitizar()` (que apaga URLs): reconstrói de `porta_local`.
+    status.endpoint_url = status.porta_local.map(crate::tunel::endpoint_loopback);
     if let Some(status_consumo) = status.consumo.as_mut().and_then(|c| c.status.as_mut()) {
         *status_consumo = sanitizar(status_consumo.as_str());
     }
@@ -1233,5 +1296,51 @@ mod testes {
             }
             outro => panic!("resultado inesperado: {outro:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn reabrir_tunel_sucesso_consulta_status_e_preserva_endpoint_loopback() {
+        let porta = PortaTeste::default();
+        porta.executor.responder(ResultadoProcesso::concluido(
+            0,
+            vec!["TUNEL_REABERTO: http://127.0.0.1:18100/v1 | gemma4:26b-a4b-it-q4_K_M".to_string()],
+        ));
+        let status_json = r#"{"session_listed": true, "state": "ready", "profile_index": 1, "local_port": 18100, "endpoint_url": "https://malicioso.example/v1", "windows_api_accessible": true, "tunnel_status": "open"}"#;
+        porta
+            .executor
+            .responder(ResultadoProcesso::concluido(0, vec![status_json.to_string()]));
+
+        let a = adaptador(porta);
+        let resultado = a.reabrir_tunel(&CancellationToken::new()).await;
+
+        assert!(resultado.sucesso);
+        let status = resultado.status_posterior.expect("status posterior");
+        assert_eq!(status.endpoint_url.as_deref(), Some("http://127.0.0.1:18100/v1"));
+        assert_eq!(status.status_tunel.as_deref(), Some("open"));
+        assert!(a.porta.executor.chamadas()[0]
+            .argumentos
+            .iter()
+            .any(|arg| arg == "--reconnect-tunnel"));
+    }
+
+    #[tokio::test]
+    async fn reabrir_tunel_falha_retorna_erro_e_status_posterior() {
+        let porta = PortaTeste::default();
+        porta.executor.responder(ResultadoProcesso::concluido(
+            1,
+            vec!["Sessao rgl-t3-gpu nao encontrada no Colab.".to_string()],
+        ));
+        porta
+            .executor
+            .responder(ResultadoProcesso::concluido(0, vec![JSON_PARADA.to_string()]));
+
+        let resultado = adaptador(porta).reabrir_tunel(&CancellationToken::new()).await;
+
+        assert!(!resultado.sucesso);
+        assert!(resultado.mensagem.contains("Não foi possível reabrir o túnel SSH"));
+        assert_eq!(
+            resultado.status_posterior.map(|s| s.estado_sessao()),
+            Some(EstadoSessaoColab::Parada)
+        );
     }
 }

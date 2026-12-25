@@ -3,30 +3,18 @@ import { PAGINAS } from './catalogo';
 import { conteudoDaPagina } from './conteudo-pagina';
 
 describe('conteudoDaPagina', () => {
-  it('páginas migradas escolhem o próprio conteúdo', () => {
-    expect(conteudoDaPagina('google-drive')).toBe('google-drive');
-    expect(conteudoDaPagina('opencode')).toBe('opencode');
-    expect(conteudoDaPagina('midia-av1')).toBe('midia-av1');
+  it('mapeia as 5 páginas enxutas do MVP para seus respectivos conteúdos', () => {
+    expect(conteudoDaPagina('painel-vm')).toBe('painel-vm');
     expect(conteudoDaPagina('consumo')).toBe('consumo');
-    expect(conteudoDaPagina('configuracoes')).toBe('configuracoes');
+    expect(conteudoDaPagina('opencode-t3')).toBe('opencode-t3');
     expect(conteudoDaPagina('diagnostico')).toBe('diagnostico');
-    expect(conteudoDaPagina('visao-geral')).toBe('visao-geral');
-    expect(conteudoDaPagina('sessao')).toBe('sessao');
-    expect(conteudoDaPagina('compatibilidade')).toBe('compatibilidade');
+    expect(conteudoDaPagina('configuracoes')).toBe('configuracoes');
   });
 
-  it('o T3 Code tem conteúdo próprio (página portada)', () => {
-    expect(conteudoDaPagina('t3-code')).toBe('t3-code');
-  });
-
-  it('toda página marcada como migrada tem conteúdo próprio', () => {
-    for (const pagina of PAGINAS.filter((item) => item.migrada)) {
-      expect(conteudoDaPagina(pagina.slug)).not.toBe('nao-migrada');
-    }
-  });
-
-  it('todo slug do catálogo tem um conteúdo definido', () => {
+  it('mantém apenas 5 páginas no catálogo do MVP', () => {
+    expect(PAGINAS).toHaveLength(5);
     for (const pagina of PAGINAS) {
+      expect(pagina.migrada).toBe(true);
       expect(conteudoDaPagina(pagina.slug)).toBeTruthy();
     }
   });

@@ -10,9 +10,12 @@ import {
   instrucaoIniciar,
   instrucaoParar,
   motivoControlesDesligados,
+  perfilPrincipal,
+  perfisSecundarios,
   podeCancelarEspera,
   podeIniciar,
   podeParar,
+  podeReabrirTunel,
   reduzirCompatibilidade,
   resumoApresentado,
   situacaoPerfis,
@@ -214,6 +217,15 @@ const statusPronta: StatusVm = {
   gpuTexto: 'GPU L4 disponível',
   vramTexto: '22 GB',
   ollamaTexto: 'Ollama respondendo',
+  modelo: 'gemma4:26b-a4b-it-q4_K_M',
+  portaLocal: 18100,
+  endpointUrl: 'http://127.0.0.1:18100/v1',
+  tunelAtivo: true,
+  portaSshAberta: true,
+  apiAcessivel: true,
+  statusTunel: 'aberto',
+  statusTunelTexto: 'Aberto e respondendo',
+  ultimaLeitura: '2026-12-25T16:00:00Z',
   perfil: 'Perfil 1',
   fase: null,
   nivel: 'ok',
@@ -390,5 +402,43 @@ describe('detalhe do perfil', () => {
 
   it('sem modelo informado, a linha termina no contexto', () => {
     expect(detalhePerfil({ ...perfil, modelo: ' ' })).toBe('GPU L4 • VRAM mínima 21.500 MiB • Contexto 262.144 tokens');
+  });
+});
+
+describe('túnel SSH e catálogo MVP', () => {
+  it('podeReabrirTunel exige launcher disponível e nenhuma operação ativa', () => {
+    expect(podeReabrirTunel(pronto())).toBe(true);
+    expect(podeReabrirTunel({ ...pronto(), situacao: { ...situacaoLivre, launcherDisponivel: false } })).toBe(false);
+    expect(podeReabrirTunel(pronto({ operacaoVm: operacaoReserva }))).toBe(false);
+    expect(podeReabrirTunel(pronto({ operacao: { tipo: 'reabrirTunel' } }))).toBe(false);
+  });
+
+  it('reabrirTunelLido limpa operação, atualiza status/fase/aviso e remove resumo antigo', () => {
+    const comOperacao = pronto({ operacao: { tipo: 'reabrirTunel' }, operacaoVm: operacaoReserva });
+    expect(statusEhAnterior(comOperacao)).toBe(true);
+    const depois = reduzirCompatibilidade(comOperacao, {
+      tipo: 'reabrirTunelLido',
+      resultado: {
+        versaoContrato: 1,
+        idOperacao: 'op-tunel',
+        sucesso: true,
+        fase: 'Túnel SSH reaberto e API pronta',
+        aviso: { nivel: 'ok', texto: 'Túnel reaberto.' },
+        status: statusPronta,
+      },
+    });
+    expect(depois.operacao).toBeNull();
+    expect(depois.operacaoVm).toBeNull();
+    expect(depois.status).toEqual(statusPronta);
+    expect(depois.fase).toBe('Túnel SSH reaberto e API pronta');
+    expect(depois.aviso?.texto).toBe('Túnel reaberto.');
+    expect(depois.situacao?.resumo).toBe('');
+  });
+
+  it('perfilPrincipal seleciona o perfil 1 e perfisSecundarios lista os demais', () => {
+    expect(perfilPrincipal(perfis)?.indice).toBe(1);
+    expect(perfisSecundarios(perfis).map((p) => p.indice)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(perfilPrincipal([])).toBeNull();
+    expect(perfisSecundarios([])).toEqual([]);
   });
 });
