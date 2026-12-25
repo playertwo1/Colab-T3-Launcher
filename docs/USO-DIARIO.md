@@ -1,55 +1,62 @@
-# Uso diário
+# Uso diário (MVP)
 
-**Uma VM por vez.** Fechar a aba ou a Central não desliga a VM. O gasto só para quando a VM é encerrada.
+Rotina recomendada para ligar a VM do Google Colab via WSL, acompanhar saúde/túnel/UC pela **Central Colab** e programar no **OpenCode** / **T3 Code** sem surpresas de cobrança.
 
-## Começar
+> **Importante:** fechar a janela do app **não** garante que a VM foi desligada. A cobrança de UC só para depois que `rgl-t3-gpu` sai de `colab sessions`.
 
-1. Abra **Sessão** e clique em **Abrir notebook** na VM que vai usar.
-2. Se a outra VM deu sinal há pouco, a Central bloqueia. Use **Trocar de VM**.
-3. No Colab, confira a GPU e rode as células em ordem.
+## 1. Começar uma sessão
 
-A Central não inicia a VM dos notebooks. Quem inicia é você, no navegador.
+1. Abra a **Central Colab** na página **Painel da VM**.
+2. Confira se o **Perfil 1 — Gemma 4 26B Q4 / L4 (32K)** está selecionado (padrão recomendado; os perfis 2–7 ficam recolhidos em **Outros perfis**).
+3. Clique em **Iniciar VM** e confirme no diálogo.
+4. Acompanhe o log em tempo real até ver **PRONTO**.
+   - Se aparecer **HTTP 503**, o launcher tenta de novo a cada **30 s** por até **30 minutos**. Use **Cancelar espera** se quiser desistir.
+   - Assim que a VM sobe, o **Watchdog** (padrão **25 s**, ajustável de **10 a 300 s**) liga automaticamente.
 
-## Programar com o OpenCode
+## 2. Checar saúde antes de abrir o T3 Code
 
-1. Trabalhe em `Meu Drive\opencode-glimmer-colab\workspace`.
-2. Comece com um projeto de teste no Git. Os agentes têm permissão total sobre o que estiver montado, inclusive o Drive.
-3. Confira o resultado no PC antes de encerrar.
+Na grade do **Painel da VM**, confirme os 4 cartões:
 
-Se o modelo local cair, a resposta para com um aviso. Nenhum outro modelo é usado.
+- **Sessão da VM:** `Pronta` (GPU L4 alocada e `100% GPU` no Ollama).
+- **Túnel SSH e porta 18100:** `Aberto` (`127.0.0.1:18100 → 11435` com API `/v1/models` respondendo).
+- **Consumo (UC):** clique em **Atualizar UC** quando quiser consultar saldo e taxa atual (ou abra **Consumo (UC)** para o gráfico).
+- **OpenCode e T3:** clique em **Testar modelo** para validar uma resposta curta antes de começar uma tarefa longa.
 
-## Converter vídeos
+## 3. Programar no OpenCode e no T3 Code
 
-1. Copie **um** vídeo para `Meu Drive\midia-av1\entrada` e espere o envio terminar.
-2. Rode o inventário e leia os conflitos.
-3. Converta com `LIMITE = 1`.
-4. Assista no aparelho onde vai usar. Confira imagem, som, avanço e legenda.
-5. Só então aumente a fila.
+- Abra seu repositório local normalmente no Windows (seus arquivos nunca sobem para a VM).
+- No **T3 Code**, selecione o provedor **OpenCode** e o modelo `ollama/gemma4:26b-a4b-it-q4_K_M`.
+- Se ainda não configurou o provedor, vá em **OpenCode e T3** ou rode `./configurar-opencode.ps1` no PowerShell 7.
 
-O original nunca é apagado. A legenda feita por IA vem identificada e pode ter erros.
+## 4. Trocar de perfil
 
-## Trocar ou encerrar
+1. Clique em **Parar VM** e aguarde a confirmação de parada.
+2. Expanda **Outros perfis (2 a 7)** no **Painel da VM** e escolha o novo perfil.
+3. Clique em **Iniciar VM** novamente e confirme.
 
-1. Rode a célula **Encerrar** com `CONFIRMAR_ENCERRAMENTO = True`. Ela salva, confere e desliga.
-2. Se trocar de VM, volte em **Sessão** e siga **Trocar de VM**.
-3. Confira em **Gerenciar sessões**, no Colab, que a VM sumiu.
+O aplicativo nunca troca o perfil ou a GPU por conta própria.
 
-## O que a Central mostra
+## 5. Encerrar ao terminar
 
-| Texto | Significa |
-|---|---|
-| Sinal recente | O notebook gravou o estado há menos de 5 minutos |
-| Sem sinal recente | A VM pode ter caído ou o Drive pode estar atrasado. Confira no Colab |
-| Desconhecido | Não houve leitura confiável. Não quer dizer zero nem desligado |
-| Estimativa | Conta feita com a taxa e o tempo. O saldo oficial é o do Google |
+1. No **Painel da VM**, clique em **Parar VM** e confirme.
+2. Aguarde a mensagem confirmando que a sessão saiu da lista `colab sessions`.
+3. Se houver qualquer dúvida, confira no terminal do Ubuntu (WSL):
 
-## Problemas comuns
+```bash
+colab sessions
+# Apenas se rgl-t3-gpu ainda aparecer ativa:
+colab stop -s rgl-t3-gpu
+colab sessions
+```
+
+## 6. Problemas comuns → O que fazer
 
 | O que aconteceu | O que fazer |
 |---|---|
-| A VM caiu | Abra o notebook de novo e rode em ordem. O trabalho salvo volta |
-| O salvamento falhou | Não encerre. Leia a mensagem e rode a célula Salvar |
-| A troca ficou interrompida | Leia a próxima ação na tela e clique em **Retomar** |
-| Login necessário no Consumo | Rode `colab usage` no Ubuntu e entre na conta |
-| Erro 409 no Telegram | Outro programa usa o mesmo bot. Desligue o outro |
-| A janela da Central não resolve | Use **Compatibilidade → Abrir central antiga** ou `Colab-T3.bat --legacy` |
+| **Túnel SSH caiu** (VM ainda está ligada) | Clique em **Reabrir túnel SSH** no banner de alerta ou no cartão da porta `18100`. Em terminal: `bash ./colab-t3.sh --reconnect-tunnel`. |
+| **API sem resposta** (porta aberta, Ollama parado) | Clique em **Testar modelo** e depois em **Atualizar estado**. Se continuar sem responder, pare e inicie a VM novamente. |
+| **VM fechou inesperadamente** | O Watchdog dispara alerta vermelho. Clique em **Iniciar VM** para abrir uma nova sessão (trabalho no seu PC está intacto). |
+| **UC aparece como "Desconhecido" / Login necessário** | Rode `colab usage` no Ubuntu WSL para renovar o OAuth (ou `Colab-T3.bat --legacy` → **V**). "Desconhecido" nunca significa saldo zero. |
+| **HTTP 503 repetindo na reserva** | GPU temporariamente disputada no Colab. Aguarde o retry de 30 s ou cancele e tente mais tarde / outro perfil. |
+| **OpenCode não lista o modelo** | Teste a porta na página **OpenCode e T3** e rode `./configurar-opencode.ps1` + `opencode models`. |
+| **Precisa de terminal / cofre travado** | Execute `Colab-T3.bat --legacy` no Windows. |

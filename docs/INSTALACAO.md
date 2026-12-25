@@ -1,55 +1,109 @@
-# Instalar a Central Colab
+# Instalar a Central Colab (MVP)
 
-Precisa do Windows 10 1809 ou mais novo, de 64 bits. O .NET já vem dentro do instalador.
+Guia prático para preparar o PC Windows e o Ubuntu (WSL 2) para subir, monitorar e usar a VM do Google Colab com **OpenCode** e **T3 Code**.
 
-## 1. Instalador
+> Para a visão geral e diagramas da arquitetura, veja o [README principal](../README.md).
 
-O instalador ainda não está publicado em Releases. Gere no seu PC com o [.NET SDK 10](https://dotnet.microsoft.com/download) e o [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+## 1. Requisitos no Windows
 
-```powershell
-powershell -ExecutionPolicy Bypass -File packaging\gerar-instalador.ps1
+| Programa | Para quê | Obrigatório |
+|---|---|---|
+| Windows 10/11 (64 bits) | Sistema operacional da Central Colab e clientes locais | Sim |
+| **WSL 2 com Ubuntu** | Executa `colab-t3.sh`, `colab` CLI e abre o túnel SSH `18100` | Sim |
+| **PowerShell 7 (`pwsh`)** | Executa `configurar-opencode.ps1` e integrações locais | Sim |
+| **OpenSSH** (cliente) | Cliente SSH nativo no Windows | Sim |
+| **OpenCode CLI** | Agente local que conversa com o modelo via `127.0.0.1:18100/v1` | Sim |
+| **T3 Code** | Interface para conversar com o OpenCode | Recomendado |
+| **Node.js 22+ e Rust** | Somente para rodar `npm run dev` ou compilar o `.exe` com Tauri 2 | Para build |
+| [`uv`](https://docs.astral.sh/uv/) | Somente se quiser ativar a ponte MCP opcional (`colab-t3`) | Opcional |
+
+A página **Diagnóstico** dentro da Central Colab checa automaticamente os 4 itens principais (`WSL Ubuntu`, `colab` CLI, `OpenCode` CLI e `PowerShell 7`).
+
+> **Fora do MVP:** Google Drive para computador, Tailscale e notebooks abertos no navegador não são mais necessários para o fluxo principal.
+
+## 2. Requisitos dentro do Ubuntu (WSL 2)
+
+Abra o terminal do Ubuntu e instale as ferramentas de sistema:
+
+```bash
+sudo apt-get update && sudo apt-get install -y curl flock python3 openssh-client iproute2 gnome-keyring dbus-x11
 ```
 
-O resultado fica em `artefatos\`, com o SHA-256 ao lado. O arquivo não tem assinatura digital, então o SmartScreen pode avisar. A instalação é só para o seu usuário e não pede administrador.
+Instale o `uv` e o [`google-colab-cli`](https://github.com/googlecolab/google-colab-cli):
 
-## 2. O que mais instalar
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install google-colab-cli
+```
 
-A janela abre sem nenhum destes. **Diagnóstico → Verificar instalação** mostra o que falta.
+Valide que os binários estão no `PATH`:
 
-| Programa | Para quê | Necessário |
-|---|---|---|
-| [Google Drive para computador](https://www.google.com/drive/download/) | Trocar arquivos com as VMs e ler o estado delas | Sim |
-| WSL 2 com Ubuntu e [Colab CLI](https://github.com/googlecolab/google-colab-cli) | Consumo, lista de sessões e modo Compatibilidade | Para essas telas |
-| [uv](https://docs.astral.sh/uv/) | Ponte com o T3 Code | Só com o T3 |
-| [Tailscale](https://tailscale.com/download/windows) | Painel privado | Só com o painel |
-| PowerShell 7 | Janela antiga | Não |
+```bash
+for bin in colab curl ssh flock python3 ss; do command -v "$bin" && echo "OK: $bin" || echo "FALTA: $bin"; done
+```
 
-Use **streaming** no Google Drive. O espelhamento copia o Drive inteiro para o disco.
+## 3. Primeira autenticação no Google Colab
 
-Para o consumo aparecer, entre na sua conta uma vez pelo Ubuntu, com `colab usage`.
+Ainda no Ubuntu (WSL 2), faça login pelo fluxo oficial:
 
-## 3. Primeira configuração
+```bash
+colab sessions
+colab usage
+```
 
-1. Em **Google Drive**, escolha a pasta Meu Drive.
-2. Em **Configurações**, cole o endereço de cada notebook do Colab.
-3. Em **Sessão**, escolha qual VM abrir.
+- OAuth é manual: nunca compartilhe códigos de autorização nem tokens.
+- Se o cofre do Ubuntu (`gnome-keyring`) estiver bloqueado em execuções não interativas, abra `Colab-T3.bat --legacy` no Windows e pressione **V** para desbloquear uma vez.
 
-Os dois notebooks não estão neste repositório porque contêm material pessoal.
+## 4. Executar ou compilar a Central Colab (Tauri 2)
 
-## 4. T3 Code (opcional)
+Na pasta `central/` do repositório:
 
-Em **T3 Code**, use **Testar conexão** e copie o comando para as configurações de MCP do T3 Code. A Central não altera os arquivos do T3.
+```bash
+cd central
+npm ci
+```
 
-| Ferramenta | O que faz | Precisa de |
-|---|---|---|
-| `central_estado` | Mostra o último estado das duas VMs | Pasta do Drive |
-| `opencode_enviar`, `opencode_situacao`, `opencode_cancelar` | Conversa com o OpenCode da VM | Painel privado ligado |
-| `tarefa_criar`, `tarefa_resultado` | Troca uma tarefa por arquivo | Você roda a célula no notebook |
+Opções de execução:
 
-## Atualizar, voltar e remover
+- **Prévia rápida sem gastar UC (modo demo):**
+  ```bash
+  npm run dev
+  ```
+  Abra `http://localhost:5173/?demo=normal` no navegador.
+- **Aplicativo desktop em desenvolvimento:**
+  ```bash
+  npm run tauri dev
+  ```
+- **Gerar o executável Windows (`.exe` / instalador):**
+  ```bash
+  npm run tauri build
+  ```
+  Os artefatos ficam em `central/src-tauri/target/release/bundle/`.
+- **Contingência por terminal no Windows:** execute `Colab-T3.bat --legacy`.
 
-- **Atualizar:** rode o instalador novo por cima.
-- **Voltar:** rode o instalador antigo por cima.
-- **Remover:** Windows → Aplicativos instalados → Central Colab.
+> A versão antiga .NET/WPF/Inno Setup (`packaging/gerar-instalador.ps1`) fica preservada apenas como referência histórica.
 
-Nenhum dos três mexe no Drive nem em `%LOCALAPPDATA%\CentralColab`, onde ficam ajustes e histórico.
+## 5. Configurar o OpenCode e o T3 Code
+
+Com a VM ligada e em **PRONTO**:
+
+```powershell
+./configurar-opencode.ps1
+```
+
+- O script cria backup da configuração anterior e adiciona o provedor `ollama` apontando para `http://127.0.0.1:18100/v1`, com limite de contexto `32768` e saída `8192` para `gemma4:26b-a4b-it-q4_K_M`.
+- No **T3 Code**: acesse **Settings > Providers > OpenCode**, deixe **Server URL** vazio, atualize o estado do provedor e escolha `ollama/gemma4:26b-a4b-it-q4_K_M`.
+- Para ativar opcionalmente o MCP `colab-t3` (kernel remoto), use `./configurar-opencode.ps1 -AtivarMcp` (ou `-McpAdc` com ADC configurado para a mesma conta da VM).
+
+## 6. Teste rápido de sanidade
+
+```powershell
+opencode models
+opencode run -m ollama/gemma4:26b-a4b-it-q4_K_M "Responda apenas: Gemma conectado."
+```
+
+## Atualizar ou remover
+
+- **Atualizar:** execute `git pull`, depois `npm ci` e `npm run tauri build` dentro de `central/`.
+- **Ajustes locais:** permanecem em `%LOCALAPPDATA%\CentralColab` (incluindo chaves legadas preservadas em `ajustes.json`).
+- **Remover:** desinstale **Central Colab** em Aplicativos instalados do Windows; isso não altera seus repositórios nem sua conta Google.

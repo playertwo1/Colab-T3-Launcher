@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 540" width="1160" height="540" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif">
+  <title>Arquitetura do MVP Colab-T3 Launcher</title>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8fb0ff"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#5fd68a"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5c451"/>
+    </marker>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f1115"/>
+      <stop offset="100%" stop-color="#131720"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1160" height="540" fill="url(#bg-grad)" rx="16"/>
+  <rect x="1" y="1" width="1158" height="538" fill="none" stroke="#2e3440" stroke-width="1.5" rx="15"/>
+
+  <!-- Cabeçalho -->
+  <text x="40" y="48" fill="#8fb0ff" font-size="12" font-weight="700" letter-spacing="1.4">ARQUITETURA DO MVP · COLAB-T3 LAUNCHER</text>
+  <text x="40" y="78" fill="#e6e8ec" font-size="24" font-weight="700">OpenCode e T3 no PC, VM no Colab via WSL e túnel SSH local</text>
+  <text x="40" y="102" fill="#b3bac6" font-size="14">A Central Colab cuida de subir, monitorar, verificar a porta 18100, acompanhar UC e desligar a VM com segurança.</text>
+
+  <!-- Bloco 1: PC Windows -->
+  <rect x="40" y="132" width="320" height="304" fill="#171a21" stroke="#2e3440" stroke-width="1.5" rx="14"/>
+  <rect x="40" y="132" width="320" height="44" fill="#1e222b" rx="14"/>
+  <rect x="40" y="162" width="320" height="14" fill="#1e222b"/>
+  <circle cx="64" cy="154" r="6" fill="#8fb0ff"/>
+  <text x="80" y="159" fill="#e6e8ec" font-size="14" font-weight="700">1. PC Windows (Local)</text>
+
+  <!-- Subcard OpenCode + T3 -->
+  <rect x="58" y="194" width="284" height="106" fill="#0f1115" stroke="#2e3440" rx="10"/>
+  <text x="74" y="218" fill="#5fd68a" font-size="13" font-weight="700">OpenCode CLI &amp; T3 Code</text>
+  <text x="74" y="239" fill="#e6e8ec" font-size="12">Código, Git, skills e testes ficam no PC</text>
+  <text x="74" y="258" fill="#b3bac6" font-size="11.5">Provider: ollama (@ai-sdk/openai-compatible)</text>
+  <rect x="74" y="268" width="218" height="22" fill="#1e222b" stroke="#2e3440" rx="5"/>
+  <text x="84" y="283" fill="#8fb0ff" font-size="11" font-family="ui-monospace, Consolas, monospace">http://127.0.0.1:18100/v1</text>
+
+  <!-- Subcard Central Colab -->
+  <rect x="58" y="314" width="284" height="104" fill="#0f1115" stroke="#8fb0ff" stroke-width="1.2" rx="10"/>
+  <text x="74" y="338" fill="#8fb0ff" font-size="13" font-weight="700">Central Colab (Tauri 2 + Rust + React)</text>
+  <text x="74" y="359" fill="#e6e8ec" font-size="12">5 páginas MVP: Painel, UC, OpenCode/T3,</text>
+  <text x="74" y="376" fill="#e6e8ec" font-size="12">Diagnóstico e Configurações</text>
+  <rect x="74" y="387" width="128" height="22" fill="#1c2738" rx="5"/>
+  <text x="84" y="402" fill="#7fb8ff" font-size="11" font-weight="600">Watchdog · 25 s</text>
+  <rect x="210" y="387" width="116" height="22" fill="#1a2c22" rx="5"/>
+  <text x="220" y="402" fill="#5fd68a" font-size="11" font-weight="600">Sonda TCP/API</text>
+
+  <!-- Bloco 2: WSL 2 Ubuntu -->
+  <rect x="424" y="132" width="312" height="304" fill="#171a21" stroke="#2e3440" stroke-width="1.5" rx="14"/>
+  <rect x="424" y="132" width="312" height="44" fill="#1e222b" rx="14"/>
+  <rect x="424" y="162" width="312" height="14" fill="#1e222b"/>
+  <circle cx="448" cy="154" r="6" fill="#f5c451"/>
+  <text x="464" y="159" fill="#e6e8ec" font-size="14" font-weight="700">2. WSL 2 (Ubuntu)</text>
+
+  <!-- Subcard colab-t3.sh -->
+  <rect x="442" y="194" width="276" height="118" fill="#0f1115" stroke="#2e3440" rx="10"/>
+  <text x="458" y="218" fill="#f5c451" font-size="13" font-weight="700">colab-t3.sh + colab CLI</text>
+  <text x="458" y="239" fill="#b3bac6" font-size="11.5" font-family="ui-monospace, Consolas, monospace">--status-json</text>
+  <text x="562" y="239" fill="#e6e8ec" font-size="11.5">estado, GPU, túnel</text>
+  <text x="458" y="259" fill="#b3bac6" font-size="11.5" font-family="ui-monospace, Consolas, monospace">--reconnect-tunnel</text>
+  <text x="595" y="259" fill="#e6e8ec" font-size="11.5">reabre SSH</text>
+  <text x="458" y="279" fill="#b3bac6" font-size="11.5" font-family="ui-monospace, Consolas, monospace">colab sessions</text>
+  <text x="568" y="279" fill="#e6e8ec" font-size="11.5">detecta queda</text>
+  <text x="458" y="299" fill="#b3bac6" font-size="11.5" font-family="ui-monospace, Consolas, monospace">colab usage</text>
+  <text x="548" y="299" fill="#e6e8ec" font-size="11.5">saldo e taxa UC</text>
+
+  <!-- Subcard Túnel SSH -->
+  <rect x="442" y="326" width="276" height="92" fill="#0f1115" stroke="#5fd68a" stroke-width="1.2" rx="10"/>
+  <text x="458" y="350" fill="#5fd68a" font-size="13" font-weight="700">Túnel SSH Loopback</text>
+  <text x="458" y="372" fill="#e6e8ec" font-size="12">Local: 127.0.0.1:18100</text>
+  <text x="458" y="391" fill="#e6e8ec" font-size="12">Remoto: 127.0.0.1:11435</text>
+  <text x="458" y="408" fill="#b3bac6" font-size="11">Apenas localhost (nunca exposto na rede)</text>
+
+  <!-- Bloco 3: Google Colab VM -->
+  <rect x="800" y="132" width="320" height="304" fill="#171a21" stroke="#2e3440" stroke-width="1.5" rx="14"/>
+  <rect x="800" y="132" width="320" height="44" fill="#1e222b" rx="14"/>
+  <rect x="800" y="162" width="320" height="14" fill="#1e222b"/>
+  <circle cx="824" cy="154" r="6" fill="#5fd68a"/>
+  <text x="840" y="159" fill="#e6e8ec" font-size="14" font-weight="700">3. Google Colab VM (GPU L4)</text>
+
+  <!-- Subcard remote.sh -->
+  <rect x="818" y="194" width="284" height="106" fill="#0f1115" stroke="#2e3440" rx="10"/>
+  <text x="834" y="218" fill="#5fd68a" font-size="13" font-weight="700">remote.sh · Servidor Ollama</text>
+  <text x="834" y="238" fill="#b3bac6" font-size="11" font-family="ui-monospace, Consolas, monospace">OLLAMA_HOST=127.0.0.1:11435</text>
+  <text x="834" y="256" fill="#b3bac6" font-size="11" font-family="ui-monospace, Consolas, monospace">OLLAMA_FLASH_ATTENTION=1</text>
+  <text x="834" y="274" fill="#b3bac6" font-size="11" font-family="ui-monospace, Consolas, monospace">OLLAMA_KV_CACHE_TYPE=q8_0</text>
+  <text x="834" y="292" fill="#b3bac6" font-size="11" font-family="ui-monospace, Consolas, monospace">OLLAMA_KEEP_ALIVE=-1</text>
+
+  <!-- Subcard Modelo Padrão -->
+  <rect x="818" y="314" width="284" height="104" fill="#0f1115" stroke="#8fb0ff" stroke-width="1.2" rx="10"/>
+  <rect x="834" y="328" width="108" height="20" fill="#1c2738" rx="4"/>
+  <text x="843" y="342" fill="#8fb0ff" font-size="10.5" font-weight="700">PERFIL 1 PADRÃO</text>
+  <text x="834" y="366" fill="#e6e8ec" font-size="13.5" font-weight="700">Gemma 4 26B Q4 / L4 (32K)</text>
+  <text x="834" y="385" fill="#b3bac6" font-size="11" font-family="ui-monospace, Consolas, monospace">gemma4:26b-a4b-it-q4_K_M</text>
+  <text x="834" y="405" fill="#5fd68a" font-size="11">VRAM mín.: 21.500 MiB · Contexto: 32.768</text>
+
+  <!-- Setas entre blocos -->
+  <!-- OpenCode -> Túnel SSH -->
+  <line x1="360" y1="248" x2="424" y2="352" stroke="#5fd68a" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="366" y="274" width="52" height="20" fill="#0f1115" stroke="#5fd68a" stroke-width="0.8" rx="4"/>
+  <text x="392" y="288" text-anchor="middle" fill="#5fd68a" font-size="9.5" font-weight="700">:18100</text>
+
+  <!-- Central -> colab-t3.sh -->
+  <line x1="360" y1="358" x2="424" y2="255" stroke="#8fb0ff" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <rect x="367" y="314" width="50" height="20" fill="#0f1115" stroke="#8fb0ff" stroke-width="0.8" rx="4"/>
+  <text x="392" y="328" text-anchor="middle" fill="#8fb0ff" font-size="9.5" font-weight="700">WSL</text>
+
+  <!-- colab-t3.sh -> remote.sh -->
+  <line x1="736" y1="252" x2="800" y2="252" stroke="#f5c451" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <text x="768" y="242" text-anchor="middle" fill="#f5c451" font-size="9.5" font-weight="700">SSH / CLI</text>
+
+  <!-- Túnel -> Ollama -->
+  <line x1="736" y1="370" x2="800" y2="282" stroke="#5fd68a" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="742" y="330" width="52" height="20" fill="#0f1115" stroke="#5fd68a" stroke-width="0.8" rx="4"/>
+  <text x="768" y="344" text-anchor="middle" fill="#5fd68a" font-size="9.5" font-weight="700">:11435</text>
+
+  <!-- Faixa inferior de privacidade/segurança -->
+  <rect x="40" y="458" width="1080" height="54" fill="#171a21" stroke="#2e3440" rx="10"/>
+  <circle cx="66" cy="485" r="7" fill="#5fd68a"/>
+  <text x="84" y="481" fill="#e6e8ec" font-size="12.5" font-weight="700">Privacidade e segurança:</text>
+  <text x="242" y="481" fill="#b3bac6" font-size="12.5">repositórios, credenciais e execução de comandos ficam no seu PC — somente prompts vão à VM.</text>
+  <text x="84" y="499" fill="#b3bac6" font-size="11.5">A porta 18100 escuta exclusivamente em 127.0.0.1 (loopback) • Iniciar e parar VM sempre pedem confirmação explícita.</text>
+</svg>

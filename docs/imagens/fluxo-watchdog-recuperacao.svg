@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 480" width="1160" height="480" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif">
+  <title>Fluxo do Watchdog automático e recuperação do túnel SSH</title>
+  <defs>
+    <marker id="wf-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8fb0ff"/>
+    </marker>
+    <marker id="wf-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#5fd68a"/>
+    </marker>
+    <marker id="wf-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5c451"/>
+    </marker>
+    <marker id="wf-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff8a8a"/>
+    </marker>
+  </defs>
+
+  <rect width="1160" height="480" fill="#0f1115" rx="16"/>
+  <rect x="1" y="1" width="1158" height="478" fill="none" stroke="#2e3440" stroke-width="1.5" rx="15"/>
+
+  <text x="40" y="46" fill="#8fb0ff" font-size="12" font-weight="700" letter-spacing="1.4">MONITORAMENTO CONTÍNUO · watchdog.rs</text>
+  <text x="40" y="76" fill="#e6e8ec" font-size="24" font-weight="700">Fluxo do Watchdog e recuperação em 1 clique</text>
+  <text x="40" y="100" fill="#b3bac6" font-size="13.5">A cada 25 s (ajustável entre 10 e 300 s), o app valida sessão, porta SSH e API sem interromper operações ativas.</text>
+
+  <!-- Início: Timer -->
+  <rect x="40" y="160" width="178" height="110" fill="#171a21" stroke="#8fb0ff" stroke-width="1.4" rx="12"/>
+  <rect x="56" y="176" width="96" height="20" fill="#1c2738" rx="4"/>
+  <text x="104" y="190" text-anchor="middle" fill="#8fb0ff" font-size="10.5" font-weight="700">CICLO AUTO</text>
+  <text x="56" y="218" fill="#e6e8ec" font-size="16" font-weight="700">Watchdog</text>
+  <text x="56" y="238" fill="#b3bac6" font-size="12">Padrão: 25 s</text>
+  <text x="56" y="255" fill="#aab1bd" font-size="11">Faixa: 10–300 s</text>
+
+  <!-- Checagem 1 -->
+  <rect x="266" y="128" width="246" height="72" fill="#171a21" stroke="#2e3440" rx="10"/>
+  <text x="284" y="152" fill="#8fb0ff" font-size="11" font-weight="700">CHECAGEM 1</text>
+  <text x="284" y="171" fill="#e6e8ec" font-size="13" font-weight="700" font-family="ui-monospace, Consolas, monospace">colab sessions</text>
+  <text x="284" y="188" fill="#b3bac6" font-size="11">A sessão rgl-t3-gpu continua ativa?</text>
+
+  <!-- Checagem 2 -->
+  <rect x="266" y="216" width="246" height="72" fill="#171a21" stroke="#2e3440" rx="10"/>
+  <text x="284" y="240" fill="#8fb0ff" font-size="11" font-weight="700">CHECAGEM 2</text>
+  <text x="284" y="259" fill="#e6e8ec" font-size="13" font-weight="700" font-family="ui-monospace, Consolas, monospace">TCP 127.0.0.1:18100</text>
+  <text x="284" y="276" fill="#b3bac6" font-size="11">A porta SSH local está aberta?</text>
+
+  <!-- Checagem 3 -->
+  <rect x="266" y="304" width="246" height="72" fill="#171a21" stroke="#2e3440" rx="10"/>
+  <text x="284" y="328" fill="#8fb0ff" font-size="11" font-weight="700">CHECAGEM 3</text>
+  <text x="284" y="347" fill="#e6e8ec" font-size="13" font-weight="700" font-family="ui-monospace, Consolas, monospace">GET /v1/models</text>
+  <text x="284" y="364" fill="#b3bac6" font-size="11">A API do Ollama responde no túnel?</text>
+
+  <!-- Linhas Timer -> Checagens -->
+  <path d="M 218 200 L 240 200 L 240 164 L 266 164" fill="none" stroke="#8fb0ff" stroke-width="1.8" marker-end="url(#wf-blue)"/>
+  <line x1="218" y1="215" x2="266" y2="252" stroke="#8fb0ff" stroke-width="1.8" marker-end="url(#wf-blue)"/>
+  <path d="M 218 232 L 240 232 L 240 340 L 266 340" fill="none" stroke="#8fb0ff" stroke-width="1.8" marker-end="url(#wf-blue)"/>
+
+  <!-- 4 Desfechos / Estados Finais -->
+  <!-- Estado 1: Tudo OK -->
+  <rect x="614" y="122" width="506" height="66" fill="#132119" stroke="#5fd68a" stroke-width="1.2" rx="10"/>
+  <circle cx="638" cy="155" r="7" fill="#5fd68a"/>
+  <text x="656" y="150" fill="#5fd68a" font-size="14" font-weight="700">Tudo OK — Pronto para programar</text>
+  <text x="656" y="170" fill="#e6e8ec" font-size="12">VM ativa + porta 18100 aberta + /v1/models respondendo. Sem alerta.</text>
+
+  <!-- Estado 2: Túnel SSH caiu -->
+  <rect x="614" y="200" width="506" height="66" fill="#251f13" stroke="#f5c451" stroke-width="1.2" rx="10"/>
+  <circle cx="638" cy="233" r="7" fill="#f5c451"/>
+  <text x="656" y="228" fill="#f5c451" font-size="14" font-weight="700">Túnel SSH caiu (VM ainda está ligada)</text>
+  <text x="656" y="248" fill="#e6e8ec" font-size="12">Ação: clicar em Reabrir túnel SSH (--reconnect-tunnel), sem recriar a VM.</text>
+
+  <!-- Estado 3: API sem resposta -->
+  <rect x="614" y="278" width="506" height="66" fill="#251f13" stroke="#f5c451" stroke-width="1.2" rx="10"/>
+  <circle cx="638" cy="311" r="7" fill="#f5c451"/>
+  <text x="656" y="306" fill="#f5c451" font-size="14" font-weight="700">API sem resposta (porta aberta, Ollama travado)</text>
+  <text x="656" y="326" fill="#e6e8ec" font-size="12">Ação: Testar modelo → Atualizar estado; se persistir, reiniciar a VM.</text>
+
+  <!-- Estado 4: VM fechou inesperadamente -->
+  <rect x="614" y="356" width="506" height="66" fill="#29181b" stroke="#ff8a8a" stroke-width="1.2" rx="10"/>
+  <circle cx="638" cy="389" r="7" fill="#ff8a8a"/>
+  <text x="656" y="384" fill="#ff8a8a" font-size="14" font-weight="700">VM fechou inesperadamente</text>
+  <text x="656" y="404" fill="#e6e8ec" font-size="12">Ação: alerta imediato; confirmar e clicar em Iniciar VM para nova sessão.</text>
+
+  <!-- Setas Checagens -> Estados -->
+  <path d="M 512 340 L 560 340 L 560 155 L 614 155" fill="none" stroke="#5fd68a" stroke-width="1.8" marker-end="url(#wf-green)"/>
+  <path d="M 512 252 L 548 252 L 548 233 L 614 233" fill="none" stroke="#f5c451" stroke-width="1.8" marker-end="url(#wf-amber)"/>
+  <path d="M 512 340 L 578 340 L 578 311 L 614 311" fill="none" stroke="#f5c451" stroke-width="1.8" marker-end="url(#wf-amber)"/>
+  <path d="M 512 164 L 592 164 L 592 389 L 614 389" fill="none" stroke="#ff8a8a" stroke-width="1.8" marker-end="url(#wf-red)"/>
+
+  <!-- Nota de rodapé -->
+  <rect x="40" y="434" width="1080" height="32" fill="#171a21" stroke="#2e3440" rx="8"/>
+  <text x="580" y="454" text-anchor="middle" fill="#b3bac6" font-size="11.5">Quando você clica em Parar VM, o aplicativo marca parada intencional — não dispara falso alerta de queda. Também pausa durante iniciar/parar/reabrir túnel.</text>
+</svg>
