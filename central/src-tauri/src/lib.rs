@@ -14,6 +14,7 @@ mod paginas_vm;
 mod sessao;
 mod t3code;
 mod vm_controle;
+mod watchdog;
 
 use central_core::powershell::{candidatos_powershell7, encontrar_powershell7, existe_algum_pwsh};
 use central_core::processos::ExecutorProcesso;
@@ -98,6 +99,12 @@ pub fn run() {
             comandos_vm::vm_cancelar_espera,
             comandos_vm::vm_parar,
             comandos_vm::vm_situacao,
+            comandos_vm::vm_reabrir_tunel,
+            comandos_vm::vm_sondar_porta,
+            comandos_vm::vm_testar_modelo,
+            comandos_vm::vm_watchdog_situacao,
+            comandos_vm::vm_watchdog_iniciar,
+            comandos_vm::vm_watchdog_parar,
             comandos_vm::vm_configurar_opencode,
             comandos_vm::vm_abrir_central_antiga,
             comandos_vm::sessao_estado,

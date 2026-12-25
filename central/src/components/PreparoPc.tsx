@@ -1,8 +1,6 @@
 import { useReducer, useRef } from 'react';
 import { Hand, RefreshCw } from 'lucide-react';
-import { carregarAjustes } from '../lib/ajustes';
 import { consultarDiagnostico } from '../lib/diagnostico';
-import { procurarDrive } from '../lib/drive';
 import { useNavegacao } from '../estado/navegacao';
 import {
   ESTADO_INICIAL_PREPARO,
@@ -47,12 +45,10 @@ function Passo({ passo }: { passo: PassoPreparo }) {
 }
 
 /**
- * Assistente "Preparar este PC": guia da primeira configuração, recolhido por padrão. As leituras só
- * rodam pelo botão, porque o diagnóstico abre vários processos.
+ * Assistente "Preparar este PC": guia da primeira configuração do MVP, recolhido por padrão.
  */
 export function PreparoPc() {
   const [estado, despachar] = useReducer(reduzirPreparo, ESTADO_INICIAL_PREPARO);
-  // Trava síncrona: dois cliques antes do re-render não disparam duas verificações.
   const ocupadoRef = useRef(false);
   const ocupado = estado.tipo === 'verificando';
 
@@ -62,15 +58,11 @@ export function PreparoPc() {
     }
     ocupadoRef.current = true;
     despachar({ tipo: 'iniciou' });
-    const [diagnostico, drive, ajustes] = await Promise.allSettled([
-      consultarDiagnostico(),
-      procurarDrive(),
-      carregarAjustes(),
-    ]);
+    const [diagnostico] = await Promise.allSettled([consultarDiagnostico()]);
     ocupadoRef.current = false;
     despachar({
       tipo: 'terminou',
-      leituras: { diagnostico: paraLeitura(diagnostico), drive: paraLeitura(drive), ajustes: paraLeitura(ajustes) },
+      leituras: { diagnostico: paraLeitura(diagnostico) },
     });
   };
 

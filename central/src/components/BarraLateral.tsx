@@ -38,7 +38,7 @@ export function BarraLateral() {
     <nav aria-label="Páginas da Central" className="flex w-60 shrink-0 flex-col border-r border-borda bg-superficie">
       <div className="px-4 py-5">
         <p className="text-base font-semibold">Central Colab</p>
-        <p className="text-xs text-texto-suave">Versão Rust em migração</p>
+        <p className="text-xs text-texto-suave">VM WSL · SSH · UC · OpenCode</p>
       </div>
       <ul className="flex-1 space-y-1 px-2" aria-label="Páginas principais">
         {principais.map((pagina) => (

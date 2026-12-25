@@ -2,51 +2,28 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/
 import { useEffect, useRef } from 'react';
 import { BarraLateral } from './components/BarraLateral';
 import { useNavegacao } from './estado/navegacao';
-import { buscarPagina, type SlugPagina } from './paginas/catalogo';
+import { type SlugPagina } from './paginas/catalogo';
 import { conteudoDaPagina } from './paginas/conteudo-pagina';
 import { PaginaConfiguracoes } from './paginas/PaginaConfiguracoes';
-import { PaginaCompatibilidade } from './paginas/PaginaCompatibilidade';
 import { PaginaConsumo } from './paginas/PaginaConsumo';
 import { PaginaDiagnostico } from './paginas/PaginaDiagnostico';
-import { PaginaGoogleDrive } from './paginas/PaginaGoogleDrive';
-import { PaginaMidia } from './paginas/PaginaMidia';
-import { PaginaOpenCode } from './paginas/PaginaOpenCode';
-import { PaginaNaoMigrada } from './paginas/PaginaNaoMigrada';
-import { PaginaSessao } from './paginas/PaginaSessao';
-import { PaginaT3Code } from './paginas/PaginaT3Code';
-import { PaginaVisaoGeral } from './paginas/PaginaVisaoGeral';
+import { PaginaOpenCodeLocal } from './paginas/PaginaOpenCodeLocal';
+import { PaginaPainelVm } from './paginas/PaginaPainelVm';
 import { DialogoFechamentoJanela } from './paginas/DialogoFechamentoJanela';
 
-/**
- * Recebe o slug do pai em vez de ler o store. Durante a saída do `AnimatePresence`, o bloco que
- * sai mantém o slug antigo; se lesse o store, montaria a página nova duas vezes (e, no Google Drive,
- * a cópia que sai chamaria `drive_procurar` e seguraria a trava do Rust).
- */
+/** Recebe o slug do pai para manter a página correta durante a saída do `AnimatePresence`. */
 function ConteudoPagina({ slug }: { slug: SlugPagina }) {
-  const pagina = buscarPagina(slug);
   switch (conteudoDaPagina(slug)) {
-    case 'visao-geral':
-      return <PaginaVisaoGeral />;
-    case 'sessao':
-      return <PaginaSessao />;
-    case 'compatibilidade':
-      return <PaginaCompatibilidade />;
-    case 'diagnostico':
-      return <PaginaDiagnostico />;
+    case 'painel-vm':
+      return <PaginaPainelVm />;
     case 'consumo':
       return <PaginaConsumo />;
+    case 'opencode-t3':
+      return <PaginaOpenCodeLocal />;
+    case 'diagnostico':
+      return <PaginaDiagnostico />;
     case 'configuracoes':
       return <PaginaConfiguracoes />;
-    case 'google-drive':
-      return <PaginaGoogleDrive />;
-    case 'opencode':
-      return <PaginaOpenCode />;
-    case 'midia-av1':
-      return <PaginaMidia />;
-    case 't3-code':
-      return <PaginaT3Code />;
-    case 'nao-migrada':
-      return <PaginaNaoMigrada nome={pagina.nome} />;
   }
 }
 

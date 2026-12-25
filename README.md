@@ -1,131 +1,174 @@
 # Colab-T3 Launcher
 
-Controle uma sessão do Google Colab pelo Windows e use o OpenCode no T3. O projeto atual integra scripts Windows, Ubuntu no WSL e uma ponte MCP. A próxima versão reunirá **programação com Glimmer** e **conversão de mídia AV1** em um aplicativo Windows.
+Aplicativo desktop em **Tauri 2 + Rust + React/TypeScript** (`central/`) para cuidar graficamente de uma VM do **Google Colab** gerenciada pelo **WSL 2 (Ubuntu)** enquanto o **OpenCode** e o **T3 Code** rodam no seu PC Windows.
 
-[Primeiro uso](#requisitos-e-primeiro-uso) · [Roadmap V0–V12](docs/roadmap/DUAS-VMS.md) · [13 telas](docs/roadmap/duas-vms/TELAS.md) · [Prompt para Claude](docs/roadmap/duas-vms/EXECUCAO.md)
+[Para que serve](#para-que-serve) · [Telas do MVP](#telas-da-central-colab-mvp-de-5-páginas) · [Instruções do servidor e o que fazer](#instruções-do-servidor-e-o-que-fazer-passo-a-passo) · [Perfis e GPUs](#perfis-disponíveis-e-comparativo-de-gpuvramcontexto) · [Referência técnica](#referência-técnica-avançada) · [Instalação](docs/INSTALACAO.md) · [Uso diário](docs/USO-DIARIO.md)
 
-> **Estado do projeto** — A interface WinForms tem uma falha relatada. Para usar o menu atual, execute `Colab-T3.bat --legacy` no Windows. O novo EXE ainda está em planejamento. As imagens abaixo são referências de design com dados fictícios.
-
-## Qual modo escolher?
-
-![Proposta da central Windows com escolha entre OpenCode e Mídia AV1](docs/roadmap/duas-vms/telas/V4-sessao.svg)
-
-| Quero… | Hoje | Na central planejada |
-|---|---|---|
-| Programar no T3 | Configurar OpenCode no menu e selecionar o perfil | Usar Glimmer com seis subagentes e restaurar a sessão |
-| Consultar gastos | Executar `colab usage` no Ubuntu autenticado | Acompanhar saldo, taxa e estimativa com horário da leitura |
-| Processar arquivos | Executar Python pelo MCP em uma sessão existente | Analisar a fila, converter um arquivo piloto e conferir o resultado |
-| Recuperar um trabalho | Salvar os arquivos importantes fora da VM antes de parar | Conferir o retorno pelo Drive e retomar itens pendentes |
-
-## Como os dados vão circular
-
-```mermaid
-flowchart TB
-    PC["Windows · Central Colab"] --> C{"Escolher uma sessão"}
-    C --> A["OpenCode · Glimmer"]
-    C --> B["Mídia · AV1"]
-    A <-->|Projetos e sessões| D[("Google Drive")]
-    D -->|Entrada| B
-    B -->|MKV verificado| D
-    D <-->|Sincronização| PC
-    T["T3 Code"] -->|Ferramentas MCP| PC
-```
-
-**Uma L4 por vez.** Antes de trocar de modo, a central deverá concluir a cópia pendente, confirmar a parada da sessão atual e só então permitir outra reserva. Fechar a janela não garante que a cobrança parou.
-
-| Sincronização | Unidades de computação |
-|---|---|
-| [![Checagem do Drive](docs/roadmap/duas-vms/telas/V2-drive.svg)](docs/roadmap/duas-vms/V2-drive.md) | [![Saldo e taxa da conta](docs/roadmap/duas-vms/telas/V3-consumo.svg)](docs/roadmap/duas-vms/V3-consumo.md) |
-| Drive aberto não garante que o arquivo chegou. A confirmação deve vir da outra ponta. | A 4,2 UC/h, 20 minutos equivalem a 1,4 UC estimadas. Outras sessões podem alterar o saldo. |
-
-## Duas jornadas de uso planejadas
-
-### Programar com o OpenCode
-
-Abra o projeto em `opencode-glimmer-colab/workspace/`, confira o modelo e rode uma tarefa pequena. Revise o diff no PC e confirme o último backup antes de desligar. A inferência acontece na VM do Google. Um agente com permissão total pode acessar os dados montados.
-
-![Glimmer com contexto solicitado e medição pendente](docs/roadmap/duas-vms/telas/V5-opencode.svg)
-
-### Converter mídia própria
-
-Coloque um arquivo em `midia-av1/entrada/`. Confirme o upload, revise conflitos e teste primeiro com `LIMITE=1`. Confira imagem, áudio e legendas no aparelho de destino antes de ampliar a fila. O MKV verificado volta para `midia-av1/biblioteca/`. A VM preserva o original.
-
-![Validação do primeiro arquivo AV1](docs/roadmap/duas-vms/telas/V9-conversao.svg)
-
-O acesso por Tailscale e Telegram depende da compatibilidade com as [regras do Colab](https://research.google.com/colaboratory/faq.html) e de testes reais. Consulte [limites, alternativas e critérios de validação](docs/roadmap/duas-vms/DECISOES.md).
+> **Foco atual (MVP)** — Uma interface enxuta de **5 páginas** para ligar/desligar a VM com confirmação, verificar se o túnel SSH e a porta local `127.0.0.1:18100` estão abertos, detectar automaticamente se a VM caiu (**Watchdog**), acompanhar saldo e taxa de **UC** e testar o modelo antes de abrir o OpenCode/T3 Code.
 
 ---
 
-## Operação da versão atual
+## Para que serve
 
-## Usar a VM como máquina externa pelo MCP
+Em vez de ficar alternando entre terminal WSL, comandos `colab sessions` / `colab usage` e testes manuais com `curl`, a **Central Colab** concentra toda a operação da VM em um painel único:
 
-Inicie a VM normalmente pelo launcher. Ative a integração local com PowerShell 7 na pasta do projeto.
+- **Seu código fica no PC:** OpenCode CLI, T3 Code, repositórios Git, skills e testes rodam localmente no Windows. Somente prompts e contexto enviados ao modelo chegam à VM.
+- **Somente loopback:** o túnel SSH expõe a API do Ollama apenas em `http://127.0.0.1:18100/v1`, nunca na rede externa.
+- **Zero surpresas de cobrança:** iniciar e parar a VM sempre exigem confirmação explícita; fechar a janela não desliga silenciosamente uma sessão ativa.
+- **Recuperação em 1 clique:** se o túnel SSH cair mas a VM continuar ligada, o botão **Reabrir túnel SSH** (`--reconnect-tunnel`) restaura a porta `18100` sem recriar a VM.
 
-```powershell
-./configurar-opencode.ps1 -AtivarMcp
+![Arquitetura do MVP Colab-T3 Launcher](docs/imagens/arquitetura-mvp.svg)
+
+---
+
+## Telas da Central Colab (MVP de 5 páginas)
+
+| Página | O que faz |
+|---|---|
+| **Painel da VM** | Inicia e para a VM (com confirmação), mostra GPU/VRAM/status da sessão, monitora o túnel SSH e a porta `127.0.0.1:18100`, oferece **Reabrir túnel SSH** em 1 clique, consulta UC inline, exibe o Watchdog automático e faz teste rápido de `/v1/models` e resposta do modelo. |
+| **Consumo (UC)** | Acompanha saldo disponível, taxa atual, autonomia estimada e histórico gráfico a partir de `colab usage` no WSL. Se a leitura falhar, mostra **Desconhecido** (nunca zero). |
+| **OpenCode e T3** | Mostra o endpoint `http://127.0.0.1:18100/v1`, o modelo padrão, testa porta/modelo, aciona `./configurar-opencode.ps1` e entrega snippets prontos para colar. |
+| **Diagnóstico** | Confere os 4 pré-requisitos do MVP no PC/WSL: `WSL Ubuntu`, `colab` CLI, `OpenCode` CLI e `PowerShell 7`. |
+| **Configurações** | Ajustes locais da central (preservando chaves legadas de `ajustes.json` para compatibilidade). |
+
+![Prévia da tela Painel da VM com dados ilustrativos](docs/imagens/tela-painel-vm.svg)
+
+![Prévia da tela Consumo (UC) com histórico de saldo e dados ilustrativos](docs/imagens/tela-consumo-uc.svg)
+
+> As prévias acima usam dados ilustrativos equivalentes ao modo demonstração (`?demo=normal`).
+
+---
+
+## Instruções do servidor e o que fazer (passo a passo)
+
+### Passo 1 — Instalar os pré-requisitos
+
+**No Windows (PowerShell):**
+
+- **WSL 2 com Ubuntu** (`wsl --install -d Ubuntu`)
+- **PowerShell 7** (`pwsh`)
+- **OpenSSH** (cliente SSH nativo do Windows)
+- **OpenCode CLI** e **T3 Code**
+
+**No Ubuntu (WSL 2):**
+
+Instale as dependências usadas por `colab-t3.sh` e `remote.sh` (incluindo `gnome-keyring` e `dbus` para desbloqueio do cofre OAuth no terminal):
+
+```bash
+sudo apt-get update && sudo apt-get install -y curl flock python3 openssh-client iproute2 gnome-keyring dbus-x11
 ```
 
-Reabra a sessão do OpenCode no T3 para carregar o MCP `colab-t3`. Ele oferece `colab_status`, `colab_python` e `colab_testar_historico`. Requer `uv` no Windows e acesso autenticado ao Colab no Ubuntu WSL. Para outro agente com MCP stdio, configure o comando `uv run --script <caminho-absoluto>/colab_mcp.py`.
+Instale o [`uv`](https://docs.astral.sh/uv/) e o [`google-colab-cli`](https://github.com/googlecolab/google-colab-cli) (comando `colab` no `~/.local/bin`):
 
-1. Chame `colab_status` para conferir se a VM registrada está ativa.
-2. Chame `colab_python` com `contador = 40`, depois com `contador += 2; print(contador)`. A segunda chamada deve imprimir 42 quando o mesmo kernel permanece ativo.
-3. Use `/content` para arquivos de trabalho. Assuma que a VM e o kernel são temporários. Guarde resultados importantes fora da VM antes de encerrá-la.
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install google-colab-cli
+```
 
-O MCP executa Python com os privilégios do kernel remoto. Autorize somente agentes e código de confiança e envie apenas dados que possam ir ao Colab. O launcher continua controlando criação e parada. Um timeout do cliente pode deixar o cálculo remoto em execução.
+Confira se tudo responde:
 
-O modo padrão usa OAuth2 no WSL. Se o cofre só estiver desbloqueado no D-Bus privado do launcher, o processo MCP pode não ter acesso. Com ADC já configurado para a **mesma conta** da VM, use `./configurar-opencode.ps1 -AtivarMcp -McpAdc`. Consulte a [skill oficial do operador Colab](https://github.com/googlecolab/google-colab-cli/blob/main/skills/colab-operator/SKILL.md) para a configuração de ADC. O MCP não importa nem exporta credenciais.
+```bash
+for bin in colab curl ssh flock python3 ss; do command -v "$bin" && echo "OK: $bin" || echo "FALTA: $bin"; done
+```
 
-### Histórico da conversa
+---
 
-Variáveis e arquivos do kernel, histórico no T3 e contexto da inferência são estados distintos. A API de chat usa o array `messages` de cada requisição. Continue na mesma conversa do T3. Para diagnosticar, chame `colab_testar_historico` com a tag ativa. Essa sonda envia dois pedidos sintéticos e inclui os turnos anteriores no segundo. Se ela passar e o mesmo exercício falhar numa conversa curta do T3, investigue o histórico enviado pelo cliente. Em conversas longas, confira a compactação e o limite do perfil. O configurador informa ao OpenCode os limites de 4K, 8K ou 131K dos perfis existentes, preservando limites já definidos.
+### Passo 2 — Autenticar no Google Colab (uma vez no Ubuntu)
 
-Os forks [SebastianGilPinzon](https://github.com/SebastianGilPinzon/colab-mcp) e [cool-colab-mcp](https://github.com/henrik253/cool-colab-mcp) atuam sobre notebooks conectados pelo navegador. A integração deste launcher usa o kernel da VM da CLI e anuncia as ferramentas desde a conexão stdio.
+No terminal do Ubuntu (WSL 2), faça login pelo fluxo oficial do CLI e confirme o acesso às sessões e ao saldo de UC:
 
-## Perfil 6 · GLM-5.3-Flash Uncensored na G4 (experimental)
+```bash
+colab sessions
+colab usage
+```
 
-Escolha o sexto perfil na janela ou no menu I. Atualize o OpenCode em Configurar OpenCode ou C. No T3 escolha OpenCode e o modelo `ollama/glm-5.3-flash-uncensored-2.51bpw`. O prefixo identifica o provedor local compartilhado. Este perfil usa [Project Maya v1.1.74](https://github.com/mw00/project-maya/tree/v1.1.74) em vez de Ollama na VM. O endpoint Windows continua em `http://127.0.0.1:18100/v1`. Pare a sessão anterior antes de trocar o perfil.
+> OAuth é manual: nunca compartilhe códigos nem tokens. Se o cofre do Ubuntu pedir desbloqueio ao rodar fora da GUI, use `Colab-T3.bat --legacy` e pressione **V** para concluir a autenticação interativa.
 
-Configuração inspirada no [launcher de referência](https://github.com/alesha-pro/tools/tree/main/colab-g4-glm53). Usa [EXL3 2,51 bpw](https://huggingface.co/MikeRoz/GLM-5.3-Flash-Uncensored-2.51bpw-h6-exl3), DFlash2, KV k8v4 e contexto de 131072 tokens. Requer G4 Blackwell 96 GB, sm_120. Compilar e baixar mais de 100 GB na VM pode consumir tempo e UC antes da primeira resposta. Sem troca automática de GPU. A divisão CPU/GPU do Ollama não se aplica ao Maya. Validação real de compilação, memória, resposta e ferramentas do T3 pendente.
+---
 
-Após cada HTTP 503, o launcher aguarda 30 segundos antes de tentar reservar a mesma GPU novamente, por até 30 minutos. No terminal pressione **P** sem Enter ou use **Cancelar** na janela durante a reserva. Uma solicitação já enviada precisa terminar para que o launcher possa encerrar uma VM recém-criada. Confira **V** se houver dúvida. Outros erros não ativam repetição.
+### Passo 3 — Abrir a Central Colab (ou gerar o `.exe`)
 
-Launcher Windows para usar modelos Ollama em uma VM temporária do Google Colab como provedor OpenCode no T3 Code. O OpenCode, as skills, os repositórios e os testes de código permanecem no PC; somente prompts e contexto enviados ao modelo chegam à VM. Use dados públicos ou sintéticos.
+Dentro da pasta `central/`:
 
-> **Estado:** o launcher verifica GPU alocada, VRAM e divisão informada pelo Ollama; disponibilidade e desempenho dependem do Colab.
+```bash
+cd central
+npm ci
+```
 
-## Requisitos e primeiro uso
+Escolha como deseja executar:
 
-No Windows, instale WSL 2 com Ubuntu, OpenCode CLI, PowerShell 7 e OpenSSH. No Ubuntu, instale o Google Colab CLI (`colab`), `uv`, `curl`, `flock`, `python3` e `ssh`; autentique-se pelo fluxo oficial quando solicitado. O cofre do Ubuntu pode pedir desbloqueio. OAuth é manual: não compartilhe códigos nem credenciais.
+| Objetivo | Comando | Quando usar |
+|---|---|---|
+| **Explorar a UI sem gastar UC** | `npm run dev` e abra `http://localhost:5173/?demo=normal` | Testar telas, Watchdog e fluxo simulado (sem chamar Colab real). |
+| **Desenvolvimento desktop (Tauri)** | `npm run tauri dev` | Testar a janela nativa conectada ao backend Rust. |
+| **Gerar executável Windows (`.exe`)** | `npm run tauri build` | Gerar o binário/instalador para uso diário no Windows. |
+| **Fallback por terminal no Windows** | `Colab-T3.bat --legacy` | Autenticação interativa ou contingência sem a GUI. |
 
-`Colab-T3.bat` abre a GUI WinForms em português. Use **--legacy** ou **--console** para abrir o menu de terminal; o atalho **C** também abre esse menu e permite configurar o OpenCode. Se `pwsh.exe` ou a GUI falhar ao iniciar, o launcher recorre ao menu legado.
+> A interface WinForms antiga também existe como referência histórica, mas o foco ativo do MVP é a central Tauri 2 em `central/`.
 
-A GUI encaminha operações ao WSL sem bloquear a janela, mostra as fases enquanto chegam e atualiza os dados de estado/telemetria. Fluxos de autenticação que exigem entrada interativa devem ser concluídos pelo menu legado (`Colab-T3.bat --legacy`).
+---
 
-1. Execute `Colab-T3.bat` e escolha **C** para adicionar a configuração do provedor Ollama ao OpenCode, preservando os provedores existentes. O script cria backup local da configuração. No T3 Code, abra **Settings > Providers > OpenCode**, deixe **Server URL** vazio e atualize o estado do provedor.
-2. Escolha **I** e um perfil. O launcher consulta sessões e pede confirmação antes de reservar uma VM; não consulta saldo/consumo automaticamente. Se quiser conferir esses dados antes, execute `colab usage` no Ubuntu com o CLI instalado. Não há troca automática de GPU. A disponibilidade, custo e limites do Colab variam.
-3. Aguarde **PRONTO**, que exige resposta do modelo na VM e modelo visível pela API local do Windows. No T3, selecione o modelo correspondente em uma conversa OpenCode nova.
-4. Use **V** para consultar sessão/telemetria e **P** para parar. Para saldo/consumo, execute `colab usage` manualmente. Aguarde a confirmação de que a VM deixou a lista de sessões. Sair, fechar a janela ou perder conexão não garante que a VM foi desligada. Se necessário, use `colab stop -s rgl-t3-gpu` e confira com `colab sessions`; confira cuidadosamente o nome antes de parar qualquer sessão.
+### Passo 4 — Como o servidor da VM sobe (Perfil 1 padrão)
 
-### Status e telemetria
+Ao clicar em **Iniciar VM** no **Painel da VM** e confirmar o diálogo:
 
-`wsl.exe -d Ubuntu --cd <pasta> -- bash ./colab-t3.sh --status-json` imprime um objeto JSON em stdout, sem menu; diagnósticos ficam em stderr. O status consulta `colab sessions`, mas não executa `colab usage`, não pede OAuth para buscar saldo e não lê credenciais. `session_listed` é `null` e `state` é `unknown` se a lista falhar; somente uma lista bem-sucedida sem a sessão permite `stopped`.
+1. `colab-t3.sh` verifica se já existe sessão ativa (`rgl-t3-gpu`) e solicita a GPU do perfil selecionado (padrão: **Perfil 1 — Gemma 4 26B Q4 / L4 (32K)**).
+2. Caso o Colab devolva **HTTP 503** (GPU temporariamente indisponível), o launcher aguarda **30 s** e tenta novamente por até **30 minutos**. Durante a espera você pode clicar em **Cancelar espera** (ou pressionar **P** no modo `--legacy`).
+3. Com a VM alocada, `remote.sh` sobe o servidor **Ollama** apenas em loopback remoto (`127.0.0.1:11435`) com as otimizações padrão para a L4:
+   - `OLLAMA_HOST=127.0.0.1:11435`
+   - `OLLAMA_CONTEXT_LENGTH=32768`
+   - `OLLAMA_NO_CLOUD=1`
+   - `OLLAMA_NUM_PARALLEL=1`
+   - `OLLAMA_FLASH_ATTENTION=1`
+   - `OLLAMA_KV_CACHE_TYPE=q8_0`
+   - `OLLAMA_KEEP_ALIVE=-1` (warmup com `"keep_alive": -1`)
+4. `colab-t3.sh` abre o túnel SSH local `127.0.0.1:18100 → 127.0.0.1:11435` via `open_ssh_tunnel()`.
+5. O status **PRONTO** só é liberado depois de: resposta real do modelo na VM (não vazia e sem começar por `Thinking`) **e** modelo visível em `http://127.0.0.1:18100/v1/models` no Windows.
 
-O objeto inclui perfil/modelo, `requested_gpu`, `actual_gpu`, `vram_total_mib`, `ollama_processor`, `telemetry_status`, acesso à API de loopback, fase e `last_read`. A telemetria vem de `nvidia-smi` e `ollama ps` via CLI SSH; se a consulta remota falhar, os valores ficam indisponíveis, sem estimativa. `usage.status` fica `not_queried`: `colab usage` pode exibir saldo/consumo da conta e deve ser executado manualmente no CLI instalado quando o usuário quiser consultar esses dados.
+```mermaid
+sequenceDiagram
+    actor U as Usuário (Windows)
+    participant App as Central Colab (Tauri 2)
+    participant WSL as WSL 2 · colab-t3.sh
+    participant VM as Colab VM (L4 · remote.sh)
+    participant OC as OpenCode / T3 Code
 
-Durante a inicialização, o terminal apresenta em tempo real as fases de alocação/VRAM, download, primeira resposta, diagnóstico CPU/GPU e túnel/API. `PRONTO` só é emitido depois de resposta final não vazia que não comece com `Thinking`, e modelo visível pela API local do Windows. O túnel permanece em `127.0.0.1`; a porta não é publicada na rede.
+    U->>App: Clica em "Iniciar VM" (Perfil 1) e confirma
+    App->>WSL: Inicia reserva da sessão rgl-t3-gpu
+    WSL->>VM: Solicita GPU L4 (retry 503 a cada 30 s, até 30 min)
+    WSL->>VM: Executa remote.sh (Ollama · Flash Attn · KV q8_0 · keep_alive=-1)
+    VM-->>WSL: Warmup OK + modelo carregado na GPU
+    WSL->>VM: Abre túnel SSH (127.0.0.1:18100 -> 127.0.0.1:11435)
+    App->>WSL: Sonda TCP 18100 + GET /v1/models
+    App-->>U: Status PRONTO + inicia Watchdog (25 s)
+    OC->>VM: Prompts via http://127.0.0.1:18100/v1
+```
 
-**Perfil 7: Muse Glimmer 1.5 30B Q4 / L4 (256K experimental).** Use [a variante GGUF Q4](https://ollama.com/library/muse-glimmer-1.5:30b-q4_K) (~19 GB no disco da VM) com [Ollama 0.40.25 ou mais recente](https://github.com/ollama/ollama/releases/tag/v0.40.25). Na VM: 262144 tokens, Flash Attention, cache KV q4_0 e uma requisicao por vez. O launcher exige resposta curta, contexto efetivo e modelo inteiramente na GPU antes de dizer PRONTO. Isso nao valida leitura de um prompt de 256K, nem desempenho no T3. Se nao couber, nao troca de GPU nem reduz o contexto sozinho. Use **Configurar OpenCode** ou **C** e escolha o modelo `ollama/muse-glimmer-1.5:30b-q4_K`. Pare a sessao anterior antes de trocar de perfil.
+---
 
-Para testar diretamente na VM, sem Windows ou T3, envie o [notebook do Muse Glimmer](docs/muse-glimmer-1.5-colab.ipynb) ao Colab e selecione uma L4. Ele valida código, ferramenta simulada e recuperação de marcadores com contexto longo.
+### Passo 5 — Conectar OpenCode e T3 Code no PC
 
-**Perfil 5: Qwen3-Coder 30B Q4 na L4.** O modelo ocupa cerca de 19 GB no disco da VM ([tag no Ollama](https://ollama.com/library/qwen3-coder:30b-a3b-q4_K_M)); o contexto inicial e de 4096 tokens.
+Com a VM em **PRONTO**:
 
-Perfis e tags estão definidos em `colab-t3.sh`; requisitos de VRAM são checados por `remote.sh` antes do download. Os modelos são baixados para armazenamento temporário da VM. Os tamanhos de contexto configurados são pontos de partida, não garantias para repositórios grandes.
+1. Na página **OpenCode e T3** da Central Colab, clique em **Testar porta** e **Testar resposta do modelo** para confirmar `http://127.0.0.1:18100/v1`.
+2. Execute o configurador automático no PowerShell 7 (ou clique no botão de configuração da página):
 
-## Configuração manual
+   ```powershell
+   ./configurar-opencode.ps1
+   ```
 
-Se o script **C** detectar conflito, localize a configuração com `opencode debug paths config` e mescle o provedor abaixo na chave legada `provider`, preservando os dados existentes. Não sobrescreva um provedor Ollama já configurado sem decidir qual servidor deve usar.
+   Ele cria backup local da configuração existente e mescla o provedor `ollama` preservando os demais provedores.
+3. No **T3 Code**, abra **Settings > Providers > OpenCode**, deixe **Server URL** vazio, atualize o provedor e selecione o modelo `ollama/gemma4:26b-a4b-it-q4_K_M` em uma nova conversa.
+4. Validação rápida pelo terminal do Windows:
+
+   ```powershell
+   opencode models
+   opencode run -m ollama/gemma4:26b-a4b-it-q4_K_M "Responda apenas: Gemma conectado."
+   ```
+
+**Configuração manual (se houver conflito no script):**
+
+Localize o arquivo com `opencode debug paths config` e mescle na chave `provider`:
 
 ```json
 {
@@ -135,7 +178,10 @@ Se o script **C** detectar conflito, localize a configuração com `opencode deb
       "name": "Ollama (Colab)",
       "options": { "baseURL": "http://127.0.0.1:18100/v1", "apiKey": "ollama" },
       "models": {
-        "gemma4:26b-a4b-it-q4_K_M": { "name": "Gemma 4 26B Q4 (Colab L4)" },
+        "gemma4:26b-a4b-it-q4_K_M": {
+          "name": "Gemma 4 26B Q4 / L4 (32K)",
+          "limit": { "context": 32768, "output": 8192 }
+        },
         "gemma4:26b-a4b-it-q8_0": { "name": "Gemma 4 26B Q8 (Colab A100)" },
         "qwen3-coder-next:q4_K_M": { "name": "Qwen3-Coder-Next 80B (Colab H100)" },
         "gemma4:12b-it-q4_K_M": { "name": "Gemma 4 12B Q4 (Colab G4)" },
@@ -146,35 +192,154 @@ Se o script **C** detectar conflito, localize a configuração com `opencode deb
 }
 ```
 
-`ollama` é um placeholder, não uma chave. A configuração de OpenCode pode ser atualizada conforme o formato da versão instalada; confirme as instruções oficiais antes de alterar manualmente.
+> `ollama` é apenas um placeholder exigido pelo formato OpenAI-compatible, não uma chave secreta.
 
-## Verificações locais
+---
 
-Execute `bash testes-locais.sh` no Ubuntu/WSL. Os testes usam comandos simulados para verificar sintaxe, perfis, inicialização, status JSON, hardware/CPU-GPU simulados, falha de listagem, parada, limpeza após falha e preservação de sessão alheia. Em Windows com PowerShell 7 também executam testes offline do parser/fases da GUI. Não iniciam Colab e não validam autenticação, hardware real, integração T3/OpenCode nem desempenho.
+### Passo 6 — Monitorar saúde, porta SSH e UC (Watchdog)
 
-## Plano de validação L4
+O **Watchdog** inicia automaticamente quando a VM sobe e para ao confirmar o desligamento. O intervalo padrão é **25 s** (configurável entre **10 e 300 s**), pausando automaticamente enquanto operações como iniciar, parar ou reabrir túnel estão em execução.
 
-Após os testes locais, validar em uma sessão explicitamente iniciada e monitorada, usando exclusivamente prompt sintético:
+![Fluxo do Watchdog automático e recuperação em 1 clique](docs/imagens/fluxo-watchdog-recuperacao.svg)
 
-1. Confirmar o perfil L4, o modelo e a quantização instalados, o contexto efetivo e a sessão correta antes de medir.
-2. Fazer uma comparação controlada com a mesma versão do modelo, quantização, contexto e prompt; registrar temperatura e demais opções relevantes. Repetir rodadas e reportar mediana e dispersão.
-3. Registrar TTFT (tempo até o primeiro token), tokens por segundo e estabilidade (erros, timeouts e memória), distinguindo aquecimento inicial de rodadas aquecidas.
-4. Comparar CPU e GPU apenas se ambos forem ambientes disponíveis e comparáveis. Não presumir que o runtime oferece CPU/GPU específico nem que há equivalência de hardware.
-5. Se precisar de saldo/consumo, execute `colab usage` explicitamente no CLI instalado; mantenha esse dado da conta separado da telemetria local do Ollama.
-6. Parar a sessão explicitamente e confirmar sua ausência em `colab sessions`; registrar o resultado da parada.
+```mermaid
+stateDiagram-v2
+    [*] --> Parada
+    Parada --> Iniciando: Iniciar VM (confirmado)
+    Iniciando --> Pronta: Warmup OK + túnel 18100 + /v1/models
+    Iniciando --> Parada: Cancelada / erro antes da sessão
+    Pronta --> TunelCaido: Porta 18100 fechada (sessão ainda ativa)
+    TunelCaido --> Pronta: Reabrir túnel SSH (--reconnect-tunnel)
+    Pronta --> ApiSemResposta: Porta aberta, /v1/models falhou
+    ApiSemResposta --> Pronta: Modelo voltou a responder
+    Pronta --> QuedaInesperada: Sumiu de colab sessions sem parar
+    TunelCaido --> QuedaInesperada: Sumiu de colab sessions
+    Pronta --> Parada: Parar VM (confirmado)
+    QuedaInesperada --> Iniciando: Iniciar nova VM
+```
 
-**L4:** esta integração local usa mocks nos testes. GPU real, Gemma 4 no runtime, medição comparativa, saldo/consumo de conta e parada em sessão Colab devem ser validados separadamente; esta revisão não inicia sessão real.
+#### O que aconteceu → O que fazer
 
-## Referências oficiais e de projeto
+| Sintoma / Alerta | Causa provável | O que fazer |
+|---|---|---|
+| **Tudo OK** (verde) | VM ativa, porta `18100` aberta e `/v1/models` OK | Pode programar no OpenCode / T3 Code. |
+| **Túnel SSH caiu** (âmbar) | Processo SSH morreu ou WSL oscilou; VM segue ligada | Clique em **Reabrir túnel SSH** no alerta (ou rode `bash ./colab-t3.sh --reconnect-tunnel`). Não recria a VM. |
+| **API sem resposta** (âmbar) | Porta aberta, mas Ollama não respondeu a `/v1/models` | Clique em **Testar modelo** e **Atualizar estado**. Se persistir, pare e inicie a VM novamente. |
+| **VM fechou inesperadamente** (vermelho) | Colab encerrou a sessão por tempo/cota/inatividade | Clique em **Iniciar VM** (com confirmação) para alocar nova sessão. |
+| **HTTP 503 ao iniciar** | GPU temporariamente indisponível na região | Aguarde o retry automático (30 s, até 30 min) ou clique em **Cancelar espera**. |
+| **UC mostra "Desconhecido" / Login necessário** | Sessão OAuth do `colab` expirou ou cofre está travado | Rode `colab usage` no Ubuntu WSL (ou `Colab-T3.bat --legacy` → **V**). |
+| **Conflito ao configurar OpenCode** | Já existe um provedor `ollama` diferente | Rode `opencode debug paths config` e mescle manualmente o JSON acima. |
 
-- [Google Colab FAQ: limites e disponibilidade dinâmica](https://research.google.com/colaboratory/faq.html)
-- [Google Colab: planos e preços](https://colab.google/pricing/)
-- [Google Colab CLI: repositório e documentação de uso/SSH](https://github.com/googlecolab/google-colab-cli)
-- [T3 Code: provedor OpenCode](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-opencode.md)
-- [OpenCode: skills](https://opencode.ai/docs/skills/) e [provedor Ollama](https://opencode.ai/docs/providers/#ollama)
-- [Ollama: API de chat](https://github.com/ollama/ollama/blob/main/docs/api.md#generate-a-chat-completion) e [tags Gemma 4](https://ollama.com/library/gemma4/tags)
-- [OpenUsage PR #82](https://github.com/playertwo1/openusage/pull/82)
+---
 
-Os preços/benefícios regionais, disponibilidade de GPU, comandos CLI e compatibilidade mudam. As referências foram consultadas em 2026-12-19; verifique-as antes de cada sessão. A PR do OpenUsage é referência de implementação, não prova de telemetria funcionando neste launcher.
+### Passo 7 — Encerrar a VM corretamente (parar a cobrança)
 
-Consulte [REFERENCIAS.md](REFERENCIAS.md) para o resumo das fontes, implicações e limites da pesquisa.
+1. No **Painel da VM**, clique em **Parar VM** e confirme.
+2. Aguarde a confirmação de que `rgl-t3-gpu` **saiu** de `colab sessions` (fechar a janela ou perder conexão não garante desligamento).
+3. Em caso de dúvida ou travamento, confira e pare manualmente pelo Ubuntu WSL:
+
+```bash
+colab sessions
+colab stop -s rgl-t3-gpu
+colab sessions
+```
+
+> Confira cuidadosamente o nome da sessão (`rgl-t3-gpu`) antes de parar qualquer VM manualmente.
+
+---
+
+## Perfis disponíveis e comparativo de GPU/VRAM/Contexto
+
+Os perfis estão definidos em [colab-t3.sh](colab-t3.sh) (fonte única validada em tempo de teste pelo núcleo Rust). O **Perfil 1** fica em destaque no **Painel da VM** e os perfis **2 a 7** ficam recolhidos como opções secundárias. O aplicativo nunca troca o perfil por conta própria.
+
+![Comparativo de VRAM mínima e contexto dos 7 perfis de GPU](docs/imagens/grafico-perfis-gpu.svg)
+
+| # | Perfil | GPU | Modelo | VRAM mínima | Contexto | Observação |
+|---:|---|---|---|---:|---:|---|
+| **1** | **Gemma 4 26B Q4 / L4 (32K)** | **L4** | `gemma4:26b-a4b-it-q4_K_M` | **21.500 MiB** | **32.768** | **Padrão MVP** (`FLASH_ATTENTION=1`, KV `q8_0`, `keep_alive=-1`) |
+| 2 | Gemma 4 26B Q8 / A100 | A100 | `gemma4:26b-a4b-it-q8_0` | 35.000 MiB | 4.096 | Maior precisão (exige A100) |
+| 3 | Qwen3-Coder-Next 80B Q4 / H100 | H100 | `qwen3-coder-next:q4_K_M` | 70.000 MiB | 8.192 | Modelo maior para código (exige H100) |
+| 4 | Gemma 4 12B Q4 / G4 | G4 | `gemma4:12b-it-q4_K_M` | 13.000 MiB | 4.096 | Opção leve |
+| 5 | Qwen3-Coder 30B Q4 / L4 | L4 | `qwen3-coder:30b-a3b-q4_K_M` | 21.500 MiB | 4.096 | ~19 GB no disco da VM ([tag Ollama](https://ollama.com/library/qwen3-coder:30b-a3b-q4_K_M)) |
+| 6 | GLM-5.3-Flash EXL3 / G4 96 GB (Maya) | G4 | `glm-5.3-flash-uncensored-2.51bpw` | 94.000 MiB | 131.072 | **Experimental:** usa [Project Maya v1.1.74](https://github.com/mw00/project-maya/tree/v1.1.74), >100 GB download/compilação |
+| 7 | Muse Glimmer 1.5 30B Q4 / L4 (256K) | L4 | `muse-glimmer-1.5:30b-q4_K` | 21.500 MiB | 262.144 | **Experimental:** Ollama 0.40.25+, KV `q4_0`; [notebook de teste](docs/muse-glimmer-1.5-colab.ipynb) |
+
+> Para **trocar de perfil**, sempre pare a sessão anterior antes de iniciar a nova.
+
+---
+
+## Referência técnica avançada
+
+### Contrato `--status-json` e `--reconnect-tunnel`
+
+```bash
+# Consulta estruturada (stdout = JSON único; diagnósticos = stderr; não executa colab usage)
+wsl.exe -d Ubuntu --cd <pasta> -- bash ./colab-t3.sh --status-json
+
+# Reabre apenas o túnel SSH loopback mantendo a VM ligada
+wsl.exe -d Ubuntu --cd <pasta> -- bash ./colab-t3.sh --reconnect-tunnel
+```
+
+O JSON retornado por `--status-json` inclui perfil/modelo, `requested_gpu`, `actual_gpu`, `vram_total_mib`, `ollama_processor`, `telemetry_status`, `phase`, `last_read` e os campos de túnel: `tunnel_process_alive`, `ssh_port_open`, `local_port` (`18100`), `remote_port` (`11435`), `endpoint_url` (`http://127.0.0.1:18100/v1`) e `tunnel_status` (`unknown`, `orphan`, `inactive`, `open`, `port_only`, `closed`). `usage.status` fica `not_queried` para não acionar OAuth de consumo sem pedido explícito.
+
+### Ponte MCP opcional (`colab-t3`)
+
+Se quiser também executar código Python no kernel remoto da VM via MCP no OpenCode/T3:
+
+```powershell
+./configurar-opencode.ps1 -AtivarMcp
+# Ou, com ADC configurado para a mesma conta da VM:
+./configurar-opencode.ps1 -AtivarMcp -McpAdc
+```
+
+Reabra o OpenCode no T3 para carregar `colab_status`, `colab_python` e `colab_testar_historico` (requer `uv` no Windows e acesso autenticado ao Colab no Ubuntu). Para outro cliente MCP stdio, use `uv run --script <caminho-absoluto>/colab_mcp.py`. O MCP executa código com os privilégios do kernel remoto: autorize apenas agentes confiáveis e salve resultados importantes fora da VM antes de encerrá-la.
+
+### Diagnóstico de histórico de conversa
+
+Variáveis/arquivos do kernel, histórico no T3 e contexto da inferência são estados distintos. Se suspeitar de perda de contexto, chame `colab_testar_historico` com a tag ativa: ele envia dois pedidos sintéticos incluindo os turnos anteriores no segundo. Se passar e o erro continuar no T3, confira o histórico enviado pelo cliente e o limite de contexto do perfil.
+
+### Verificações locais (sem iniciar Colab real)
+
+```bash
+# Scripts WSL, perfis, status JSON e simulação de queda/reabertura do túnel
+bash testes-locais.sh
+
+# Testes do núcleo Rust (Linux-safe)
+cd central/src-tauri
+cargo test -p central-core --lib -- analisadores tunel adaptador consumo ajustes diagnostico sessao vm
+cargo test -p central-app --lib -- watchdog janela reabrir_tunel verificar_silencioso_detecta_queda_da_vm consumo comum launcher::testes ajustes
+
+# Testes unitários, checagem TypeScript e build do frontend
+cd ..
+npm test && npm run build
+```
+
+> Os testes locais usam mocks e **não** validam autenticação real, alocação de GPU L4, latência ou cobrança no Colab. Em ambiente Linux, testes específicos de Win32/caminhos Windows (`drive::localizador`, `powershell`, `processos`, `t3code::testes::info_com_e_sem_launcher` e `TravaInicioSessao`) são esperados apenas no Windows.
+
+### Plano de validação real na L4
+
+1. Confirmar Perfil 1 (L4), modelo `gemma4:26b-a4b-it-q4_K_M`, contexto efetivo `32768` e sessão `rgl-t3-gpu` antes de medir.
+2. Testar queda e recuperação do túnel SSH pelo botão **Reabrir túnel SSH** e validar alerta do Watchdog.
+3. Registrar TTFT, tokens/s e estabilidade com prompts sintéticos (separando aquecimento inicial das rodadas aquecidas).
+4. Conferir leitura de saldo/taxa em **Consumo (UC)** ou `colab usage`.
+5. Parar explicitamente a sessão e confirmar sua ausência em `colab sessions`.
+
+### Fora do escopo do MVP (referência futura)
+
+As frentes anteriores foram retiradas da interface principal do MVP, mas permanecem documentadas como referência (e os módulos base em `central-core` + chaves legadas de `ajustes.json` foram preservados):
+
+- Duas VMs / troca automática de modo ([docs/roadmap/DUAS-VMS.md](docs/roadmap/DUAS-VMS.md))
+- Sincronização com Google Drive
+- Conversão de mídia AV1 / Whisper
+- Notebooks abertos pelo navegador e Tailscale
+
+---
+
+## Documentação e referências
+
+- [Instalação completa do MVP](docs/INSTALACAO.md)
+- [Guia de uso diário e solução de problemas](docs/USO-DIARIO.md)
+- [Roadmap do MVP e histórico](ROADMAP.md)
+- [Mudanças (CHANGELOG)](CHANGELOG.md)
+- [Referências oficiais consolidadas](REFERENCIAS.md)
+- Fontes oficiais: [Google Colab FAQ](https://research.google.com/colaboratory/faq.html) · [Planos e preços](https://colab.google/pricing/) · [Google Colab CLI](https://github.com/googlecolab/google-colab-cli) · [T3 Code · OpenCode](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-opencode.md) · [OpenCode · Ollama](https://opencode.ai/docs/providers/#ollama) · [Ollama API](https://github.com/ollama/ollama/blob/main/docs/api.md#generate-a-chat-completion) · [Tags Gemma 4](https://ollama.com/library/gemma4/tags)

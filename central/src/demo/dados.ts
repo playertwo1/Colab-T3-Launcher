@@ -36,7 +36,7 @@ export const AVISO_SIMULACAO = 'Simulação: nada foi iniciado nem gasto no Cola
 
 /** Os sete perfis do catálogo do `central-core` (`analisadores/perfis.rs`). */
 const PERFIS_CATALOGO: Array<Omit<PerfilVm, 'resumo'>> = [
-  { indice: 1, nome: 'Gemma 4 26B Q4 / L4', gpu: 'L4', modelo: 'gemma4:26b-a4b-it-q4_K_M', vramMinimaMib: 21500, contexto: 4096 },
+  { indice: 1, nome: 'Gemma 4 26B Q4 / L4 (32K)', gpu: 'L4', modelo: 'gemma4:26b-a4b-it-q4_K_M', vramMinimaMib: 21500, contexto: 32768 },
   { indice: 2, nome: 'Gemma 4 26B Q8 / A100', gpu: 'A100', modelo: 'gemma4:26b-a4b-it-q8_0', vramMinimaMib: 35000, contexto: 4096 },
   { indice: 3, nome: 'Qwen3-Coder-Next 80B Q4 / H100', gpu: 'H100', modelo: 'qwen3-coder-next:q4_K_M', vramMinimaMib: 70000, contexto: 8192 },
   { indice: 4, nome: 'Gemma 4 12B Q4 / G4', gpu: 'G4', modelo: 'gemma4:12b-it-q4_K_M', vramMinimaMib: 13000, contexto: 4096 },
@@ -405,13 +405,22 @@ export function nomePerfil(indice: number | null): string | null {
 }
 
 export function statusVmPronta(indice: number): StatusVm {
-  const perfil = PERFIS_CATALOGO.find((item) => item.indice === indice) ?? PERFIS_CATALOGO[1];
+  const perfil = PERFIS_CATALOGO.find((item) => item.indice === indice) ?? PERFIS_CATALOGO[0];
   return {
     estado: 'pronta',
     estadoTexto: 'Pronta para uso',
-    gpuTexto: `GPU ${perfil?.gpu ?? 'A100'} disponível`,
-    vramTexto: '35 GB de VRAM',
-    ollamaTexto: 'Ollama respondendo',
+    gpuTexto: `GPU ${perfil?.gpu ?? 'L4'} disponível`,
+    vramTexto: '23.034 MiB',
+    ollamaTexto: '100% GPU',
+    modelo: perfil?.modelo ?? 'gemma4:26b-a4b-it-q4_K_M',
+    portaLocal: 18100,
+    endpointUrl: 'http://127.0.0.1:18100/v1',
+    tunelAtivo: true,
+    portaSshAberta: true,
+    apiAcessivel: true,
+    statusTunel: 'aberto',
+    statusTunelTexto: 'Aberto e respondendo',
+    ultimaLeitura: new Date().toISOString(),
     perfil: nomePerfil(indice),
     fase: 'Pronta para uso',
     nivel: 'ok',
@@ -419,12 +428,22 @@ export function statusVmPronta(indice: number): StatusVm {
 }
 
 export function statusVmIniciando(indice: number, fase: string): StatusVm {
+  const perfil = PERFIS_CATALOGO.find((item) => item.indice === indice) ?? PERFIS_CATALOGO[0];
   return {
     estado: 'iniciando',
     estadoTexto: 'Iniciando',
     gpuTexto: 'GPU em reserva',
     vramTexto: 'VRAM ainda não confirmada',
     ollamaTexto: 'Ollama aguardando',
+    modelo: perfil?.modelo ?? null,
+    portaLocal: 18100,
+    endpointUrl: 'http://127.0.0.1:18100/v1',
+    tunelAtivo: false,
+    portaSshAberta: false,
+    apiAcessivel: false,
+    statusTunel: 'fechado',
+    statusTunelTexto: 'Fechado',
+    ultimaLeitura: new Date().toISOString(),
     perfil: nomePerfil(indice),
     fase,
     nivel: 'andamento',
@@ -438,9 +457,74 @@ export function statusVmParada(): StatusVm {
     gpuTexto: 'Sem GPU reservada',
     vramTexto: '—',
     ollamaTexto: 'Desligado',
+    modelo: null,
+    portaLocal: 18100,
+    endpointUrl: 'http://127.0.0.1:18100/v1',
+    tunelAtivo: false,
+    portaSshAberta: false,
+    apiAcessivel: false,
+    statusTunel: 'inativo',
+    statusTunelTexto: 'Inativo',
+    ultimaLeitura: new Date().toISOString(),
     perfil: null,
     fase: null,
     nivel: 'ok',
+  };
+}
+
+export function sondaPortaNormal() {
+  return {
+    versaoContrato: 1 as const,
+    porta: 18100,
+    endpointUrl: 'http://127.0.0.1:18100/v1',
+    portaAberta: true,
+    apiRespondendo: true,
+    modelos: ['gemma4:26b-a4b-it-q4_K_M'],
+    latenciaMs: 42,
+    detalhe: 'Porta 18100 aberta e API respondendo (1 modelo(s) disponível(is)).',
+  };
+}
+
+export function sondaPortaFechada() {
+  return {
+    versaoContrato: 1 as const,
+    porta: 18100,
+    endpointUrl: 'http://127.0.0.1:18100/v1',
+    portaAberta: false,
+    apiRespondendo: false,
+    modelos: [],
+    latenciaMs: null,
+    detalhe: 'Porta 18100 fechada (túnel SSH inativo ou não encaminhado).',
+  };
+}
+
+export function resultadoTesteModeloNormal(modelo = 'gemma4:26b-a4b-it-q4_K_M') {
+  return {
+    versaoContrato: 1 as const,
+    sucesso: true,
+    modelo,
+    resposta: 'OK.',
+    latenciaMs: 380,
+    detalhe: 'Modelo respondeu normalmente pelo túnel SSH local (simulação).',
+  };
+}
+
+export function situacaoWatchdogDemo(parametros: {
+  ativo: boolean;
+  intervaloSegundos: number;
+  agora: number;
+  statusVm: StatusVm | null;
+  aberta: boolean;
+}) {
+  return {
+    versaoContrato: 1 as const,
+    ativo: parametros.ativo,
+    intervaloSegundos: parametros.intervaloSegundos,
+    verificando: false,
+    ultimaVerificacaoUtc: iso(parametros.agora),
+    statusVm: parametros.statusVm,
+    sondaPorta: parametros.aberta ? sondaPortaNormal() : sondaPortaFechada(),
+    alerta: null,
   };
 }
 

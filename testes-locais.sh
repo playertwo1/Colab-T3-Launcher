@@ -11,6 +11,7 @@ export TEST_ROOT="$base"
 mkdir -p "$HOME/.ssh" "$HOME/.local/bin"
 touch "$base/usage-calls"
 touch "$HOME/.ssh/id_ed25519_colab" "$HOME/.ssh/id_ed25519_colab.pub"
+ssh-keygen -q -t ed25519 -N '' -f "$base/mock_host_key"
 cat > "$HOME/.local/bin/colab" <<'MOCK'
 #!/usr/bin/env bash
 case "$1" in
@@ -26,6 +27,10 @@ case "$1" in
     touch "$TEST_ROOT/vm" ;;
   stop) echo "$*" >>"$TEST_ROOT/requests"; rm -f "$TEST_ROOT/vm" ;;
   ssh)
+    if [[ "$*" == *"ssh_host_ed25519_key.pub"* ]]; then
+      cat "$TEST_ROOT/mock_host_key.pub"
+      exit 0
+    fi
     input="$(cat)"
     if [[ "$*" == *muse-glimmer-1.5* ]]; then
       [[ "$*" == *'muse-glimmer-1.5:30b-q4_K 21500 262144 11435 L4'* && "$input" == *'OLLAMA_KV_CACHE_TYPE=q4_0'* && "$input" == *'actual != int(context)'* ]] || exit 1
@@ -110,9 +115,38 @@ assert '100% GPU' in s['ollama_processor']
 assert s['usage']['status']=='not_queried' and s['usage']['balance'] is None
 assert s['last_read'] and s['requested_gpu']=='L4'
 assert s['phase']=='ready'
+assert s['tunnel_process_alive'] is True
+assert s['ssh_port_open'] is True
+assert s['local_port']==18100 and s['remote_port']==11435
+assert s['endpoint_url']=='http://127.0.0.1:18100/v1'
+assert s['tunnel_status']=='open'
+assert s['profile']=='Gemma 4 26B Q4 / L4 (32K)'
 PY
 after_usage="$(wc -l < "$base/usage-calls" 2>/dev/null || echo 0)"
 [ "$before_usage" = "$after_usage" ]
+kill "$(cat "$HOME/.local/state/colab-t3/tunnel.pid")" 2>/dev/null || true
+sleep 0.3
+rm -f "$base/tunnel"
+bash colab-t3.sh --status-json > "$base/status-tunnel-down.json"
+python3 - "$base/status-tunnel-down.json" <<'PY'
+import json,sys
+s=json.load(open(sys.argv[1]))
+assert s['session_listed'] is True
+assert s['tunnel_process_alive'] is False
+assert s['ssh_port_open'] is False
+assert s['tunnel_status']=='closed'
+PY
+bash colab-t3.sh --reconnect-tunnel > "$base/reconnect.log"
+grep -F 'TUNEL_REABERTO: http://127.0.0.1:18100/v1' "$base/reconnect.log" >/dev/null
+bash colab-t3.sh --status-json > "$base/status-reconnected.json"
+python3 - "$base/status-reconnected.json" <<'PY'
+import json,sys
+s=json.load(open(sys.argv[1]))
+assert s['state']=='ready' and s['session_listed'] is True
+assert s['tunnel_process_alive'] is True and s['ssh_port_open'] is True
+assert s['tunnel_status']=='open'
+PY
+echo 'PASS: campos SSH/porta no status-json e reabertura do tunel (--reconnect-tunnel).'
 printf 'p\ns\n' | bash colab-t3.sh > "$base/stop-json.log"
 grep -F 'confirmada fora da lista' "$base/stop-json.log" >/dev/null
 FAIL_SESSIONS=1 bash colab-t3.sh --status-json > "$base/status-failed.json"
@@ -121,12 +155,14 @@ import json,sys
 s=json.load(open(sys.argv[1]))
 assert s['state']=='unknown' and s['session_listed'] is None
 assert s['windows_api_accessible'] is None
+assert s['tunnel_status']=='unknown'
 PY
 bash colab-t3.sh --status-json > "$base/status-stopped.json"
 python3 - "$base/status-stopped.json" <<'PY'
 import json,sys
 s=json.load(open(sys.argv[1]))
 assert s['state']=='stopped' and s['session_listed'] is False
+assert s['tunnel_status']=='inactive'
 PY
 : > "$base/requests"
 printf 'i\n5\ns\np\ns\n' | MOCK_MODEL='qwen3-coder:30b-a3b-q4_K_M' bash colab-t3.sh > "$base/qwen30"
@@ -172,7 +208,12 @@ case "$1" in show|pull) exit 0 ;; ps) echo 'gemma4 100% GPU' ;; *) exit 0 ;; esa
 MOCK
 cat > "$remote_bin/python3" <<'MOCK'
 #!/usr/bin/env bash
-cat >/dev/null
+payload="$(cat)"
+if [[ "${CHECK_OLLAMA_ENV:-0}" = 1 ]]; then
+  [ "${OLLAMA_FLASH_ATTENTION:-}" = 1 ] || { echo 'Faltou OLLAMA_FLASH_ATTENTION=1' >&2; exit 1; }
+  [ "${OLLAMA_KV_CACHE_TYPE:-}" = "${EXPECT_KV:-q8_0}" ] || { echo "KV inesperado: ${OLLAMA_KV_CACHE_TYPE:-}" >&2; exit 1; }
+  [ "${OLLAMA_KEEP_ALIVE:-}" = -1 ] || { echo 'Faltou OLLAMA_KEEP_ALIVE=-1' >&2; exit 1; }
+fi
 if [[ "${MOCK_REPLY:-OK}" == Thinking* ]]; then
   echo 'Falha na fase primeira resposta: resposta vazia ou somente Thinking.' >&2
   exit 1
@@ -185,9 +226,11 @@ if PATH="$remote_bin:$PATH" MOCK_REPLY='Thinking: deliberando' bash remote.sh ge
   exit 1
 fi
 grep -F 'somente Thinking' "$base/thinking.log" >/dev/null
-PATH="$remote_bin:$PATH" MOCK_REPLY='OK final' bash remote.sh gemma4:test 21500 4096 11435 L4 >"$base/final.log" 2>&1
+PATH="$remote_bin:$PATH" CHECK_OLLAMA_ENV=1 EXPECT_KV=q8_0 MOCK_REPLY='OK final' bash remote.sh gemma4:26b-a4b-it-q4_K_M 21500 32768 11435 L4 >"$base/final.log" 2>&1
 grep -F 'Resposta da VM: OK final' "$base/final.log" >/dev/null
-echo 'PASS: inicio, status, parada, falha com limpeza e sessao alheia preservada (simulados).'
+grep -F '"keep_alive": -1' remote.sh >/dev/null
+grep -F 'OLLAMA_KV_CACHE_TYPE=q4_0' remote.sh >/dev/null
+echo 'PASS: inicio, status, parada, falha com limpeza, flags Ollama e sessao alheia preservada (simulados).'
 ps7=''
 for c in pwsh.exe pwsh; do
   # Um pwsh sem a pasta Modules abre, mas nao carrega Join-Path nem Add-Type.

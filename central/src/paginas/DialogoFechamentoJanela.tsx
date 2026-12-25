@@ -5,7 +5,7 @@ import { Aviso } from '../components/Aviso';
 import { useNavegacao } from '../estado/navegacao';
 import { decidirFechamento, ouvirPedidosDeFechamento } from '../lib/janela';
 import type { DecisaoFechamento } from '../lib/contratos-janela';
-import { nivelDaFaixa } from './estado-sessao';
+import { nivelDaFaixa } from './apresentacao-aviso';
 import {
   decisaoDeEsc,
   ESTADO_INICIAL_FECHAMENTO,

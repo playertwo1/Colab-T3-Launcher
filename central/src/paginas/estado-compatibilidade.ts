@@ -3,11 +3,23 @@
 // O perfil escolhido nunca muda sozinho: só a pessoa troca a seleção.
 
 import type { EstadoItem } from '../lib/contratos';
-import type { AvisoVm, CancelamentoVm, OperacaoVm, PerfilVm, ResultadoPararVm, ResultadoStatusVm, SituacaoControleVm, StatusVm, EventoVm, OperacaoIniciada } from '../lib/contratos-controle-vm';
+import type {
+  AvisoVm,
+  CancelamentoVm,
+  EventoVm,
+  OperacaoIniciada,
+  OperacaoVm,
+  PerfilVm,
+  ResultadoPararVm,
+  ResultadoReabrirTunel,
+  ResultadoStatusVm,
+  SituacaoControleVm,
+  StatusVm,
+} from '../lib/contratos-controle-vm';
 import { formatarDuracaoRelogio, formatarInteiroPtBr } from '../lib/formatacao';
 
 export const TEXTO_NOTA_COMPATIBILIDADE =
-  'Escolha o perfil manualmente antes de iniciar. O aplicativo nunca troca o perfil selecionado por conta própria.';
+  'O perfil 1 (Gemma 4 26B Q4 / L4 32K) é o padrão recomendado para OpenCode e T3 Code. O aplicativo nunca troca o perfil selecionado por conta própria.';
 export const TEXTO_INICIAR_CONSUMO =
   'Atenção: uma VM ativa consome unidades de computação do Google Colab enquanto estiver ligada.';
 export const TEXTO_MENSAGEM_PARAR =
@@ -23,6 +35,7 @@ export type IntencaoCompat =
   | { tipo: 'perfis' }
   | { tipo: 'iniciar' }
   | { tipo: 'parar' }
+  | { tipo: 'reabrirTunel' }
   | { tipo: 'status' }
   | { tipo: 'cancelarEspera' }
   | { tipo: 'configurarOpencode' }
@@ -81,6 +94,7 @@ export type AcaoCompat =
   | { tipo: 'reservaIniciada'; operacao: OperacaoIniciada; perfil: number }
   | { tipo: 'statusLido'; resultado: ResultadoStatusVm }
   | { tipo: 'pararLido'; resultado: ResultadoPararVm }
+  | { tipo: 'reabrirTunelLido'; resultado: ResultadoReabrirTunel }
   | { tipo: 'cancelamentoLido'; cancelamento: CancelamentoVm }
   | { tipo: 'evento'; evento: EventoVm }
   | { tipo: 'selecionar'; indice: number }
@@ -105,12 +119,17 @@ export function reduzirCompatibilidade(estado: EstadoCompatibilidade, acao: Acao
     case 'perfisLidos':
       return { ...estado, perfis: acao.perfis, perfilIndice: estado.perfilIndice ?? acao.perfis[0]?.indice ?? null };
     case 'iniciou':
-      // Iniciar e parar começam do zero: o aviso de uma operação anterior não vale para esta.
+      // Iniciar, parar e reabrir túnel começam do zero: o aviso anterior não vale para esta.
       return {
         ...estado,
         operacao: acao.intencao,
         erro: null,
-        aviso: acao.intencao.tipo === 'iniciar' || acao.intencao.tipo === 'parar' ? null : estado.aviso,
+        aviso:
+          acao.intencao.tipo === 'iniciar' ||
+          acao.intencao.tipo === 'parar' ||
+          acao.intencao.tipo === 'reabrirTunel'
+            ? null
+            : estado.aviso,
       };
     case 'terminou':
       return { ...estado, operacao: null };
@@ -136,6 +155,16 @@ export function reduzirCompatibilidade(estado: EstadoCompatibilidade, acao: Acao
         aviso: acao.resultado.aviso,
       };
     case 'pararLido':
+      return {
+        ...estado,
+        operacao: null,
+        operacaoVm: null,
+        situacao: semResumoAntigo(estado.situacao),
+        status: acao.resultado.status ?? estado.status,
+        fase: acao.resultado.fase,
+        aviso: acao.resultado.aviso,
+      };
+    case 'reabrirTunelLido':
       return {
         ...estado,
         operacao: null,
@@ -224,6 +253,19 @@ export function podeAtualizarStatus(estado: EstadoCompatibilidade): boolean {
   return launcherDisponivel(estado) && !ocupadaCompat(estado);
 }
 
+export function podeReabrirTunel(estado: EstadoCompatibilidade): boolean {
+  return launcherDisponivel(estado) && !ocupadaCompat(estado);
+}
+
+export function perfilPrincipal(perfis: PerfilVm[]): PerfilVm | null {
+  return perfis.find((perfil) => perfil.indice === 1) ?? perfis[0] ?? null;
+}
+
+export function perfisSecundarios(perfis: PerfilVm[]): PerfilVm[] {
+  const principal = perfilPrincipal(perfis);
+  return principal === null ? [] : perfis.filter((perfil) => perfil.indice !== principal.indice);
+}
+
 /** "Cancelar espera" só existe durante a reserva de uma VM, e só enquanto ainda não foi pedido. */
 export function podeCancelarEspera(estado: EstadoCompatibilidade): boolean {
   return (
@@ -308,7 +350,13 @@ export function detalhePerfil(perfil: PerfilVm): string {
 
 // --- Leitura anterior durante a operação ----------------------------------------------------------
 
-const INTENCOES_QUE_MUDAM_A_VM: ReadonlyArray<IntencaoCompat['tipo']> = ['iniciar', 'parar', 'status', 'cancelarEspera'];
+const INTENCOES_QUE_MUDAM_A_VM: ReadonlyArray<IntencaoCompat['tipo']> = [
+  'iniciar',
+  'parar',
+  'reabrirTunel',
+  'status',
+  'cancelarEspera',
+];
 
 /** O status e o resumo na tela são de antes da operação em curso, até ela terminar e o status ser relido. */
 export function statusEhAnterior(estado: EstadoCompatibilidade): boolean {

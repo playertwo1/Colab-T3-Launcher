@@ -171,7 +171,7 @@ export function PaginaConfiguracoes() {
           Configurações
         </h1>
         <p className="mt-1 text-sm text-texto-suave">
-          Notebooks, alertas de consumo e preferências locais do aplicativo
+          Alertas de consumo de UC, intervalo de monitoramento e preferências locais
         </p>
       </header>
 
@@ -201,34 +201,6 @@ export function PaginaConfiguracoes() {
               {status.texto}
             </Aviso>
           )}
-
-          <fieldset className="rounded-lg border border-borda bg-superficie p-4">
-            <legend className="px-1 text-base font-semibold">Notebooks do Colab</legend>
-            <div className="mt-2 space-y-4">
-              <CampoTexto
-                id="notebook-opencode"
-                rotulo="Notebook OpenCode (URL do Colab/Drive ou ID do arquivo)"
-                valor={formulario.notebookOpencode}
-                onChange={(valor) => alterar('notebookOpencode', valor)}
-                dica="Deixe vazio para não usar um notebook OpenCode."
-                erro={erros.notebookOpencode}
-                referencia={(elemento) => {
-                  campos.current.notebookOpencode = elemento;
-                }}
-              />
-              <CampoTexto
-                id="notebook-midia"
-                rotulo="Notebook Mídia AV1 (URL do Colab/Drive ou ID do arquivo)"
-                valor={formulario.notebookMidia}
-                onChange={(valor) => alterar('notebookMidia', valor)}
-                dica="Deixe vazio para não usar um notebook de mídia AV1."
-                erro={erros.notebookMidia}
-                referencia={(elemento) => {
-                  campos.current.notebookMidia = elemento;
-                }}
-              />
-            </div>
-          </fieldset>
 
           <fieldset className="rounded-lg border border-borda bg-superficie p-4">
             <legend className="px-1 text-base font-semibold">Alertas de consumo e consulta</legend>

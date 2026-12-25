@@ -27,6 +27,7 @@ use crate::consumo::AtualizacaoConsumo;
 use crate::drive::SondaAtiva;
 use crate::sessao::{AbridorUrl, ConfigSessao, ServicoSessao, EVENTO_TROCA};
 use crate::vm_controle::{ControleVm, EVENTO_VM};
+use crate::watchdog::{emissor_tauri, ServicoWatchdog};
 
 /// Pasta da Central dentro do `LocalApplicationData` (mesma do WPF).
 pub const PASTA_APP: &str = "CentralColab";
@@ -103,8 +104,10 @@ pub struct EstadoApp {
     /// Janela do Tauri, conhecida só depois do `setup`. Os eventos de VM e troca saem por ela.
     pub app: Arc<OnceLock<AppHandle>>,
     pub consulta_sessoes: Arc<ConsultaSessoes>,
-    /// Controle da VM (página Compatibilidade).
+    /// Controle da VM (página Painel da VM).
     pub vm: Arc<ControleVmReal>,
+    /// Watchdog periódico de VM, porta SSH local e API.
+    pub watchdog: Arc<ServicoWatchdog>,
     /// Página Sessão: estado das VMs e troca.
     pub sessao: Arc<ServicoSessaoReal>,
     /// A pessoa já decidiu fechar: o próximo `CloseRequested` passa.
@@ -140,7 +143,11 @@ impl EstadoApp {
             situacao: Mutex::new(SituacaoConsumo::default()),
         });
         let launcher = Err(MENSAGEM_LAUNCHER_NAO_RESOLVIDO.to_owned());
-        let vm = montar_vm(&launcher, &consulta_sessoes, &encerramento, &app);
+        let watchdog = Arc::new(ServicoWatchdog::new(
+            encerramento.clone(),
+            emissor_tauri(Arc::clone(&app)),
+        ));
+        let vm = montar_vm(&launcher, &consulta_sessoes, &watchdog, &encerramento, &app);
         let sessao = montar_sessao(
             &consulta_sessoes,
             pasta_local_app_data.join(PASTA_APP).join(NOME_TROCA),
@@ -167,6 +174,7 @@ impl EstadoApp {
             app,
             consulta_sessoes,
             vm,
+            watchdog,
             sessao,
             fechamento_liberado: AtomicBool::new(false),
         })
@@ -174,7 +182,13 @@ impl EstadoApp {
 
     /// Informa a pasta do launcher (ou por que não foi achada) e refaz o controle da VM com ela.
     pub fn com_launcher(mut self, launcher: Result<PathBuf, String>) -> Self {
-        self.vm = montar_vm(&launcher, &self.consulta_sessoes, &self.encerramento, &self.app);
+        self.vm = montar_vm(
+            &launcher,
+            &self.consulta_sessoes,
+            &self.watchdog,
+            &self.encerramento,
+            &self.app,
+        );
         self.launcher = launcher;
         self
     }
@@ -200,6 +214,7 @@ pub fn bloquear<T>(trava: &Mutex<T>) -> MutexGuard<'_, T> {
 fn montar_vm(
     launcher: &Result<PathBuf, String>,
     consulta: &Arc<ConsultaSessoes>,
+    watchdog: &Arc<ServicoWatchdog>,
     encerramento: &CancellationToken,
     app: &Arc<OnceLock<AppHandle>>,
 ) -> Arc<ControleVmReal> {
@@ -214,7 +229,7 @@ fn montar_vm(
         Err(motivo) => Err(motivo.clone()),
     };
     let app = Arc::clone(app);
-    Arc::new(ControleVm::new(
+    let vm = Arc::new(ControleVm::new(
         adaptador,
         Arc::clone(consulta),
         TravaInicioSessao::new(None),
@@ -224,7 +239,19 @@ fn montar_vm(
                 let _ = handle.emit(EVENTO_VM, evento);
             }
         }),
-    ))
+    ));
+    let watchdog_cb = Arc::clone(watchdog);
+    let vm_weak = Arc::downgrade(&vm);
+    vm.definir_ao_mudar_sessao(Arc::new(move |ativa| {
+        if ativa {
+            if let Some(vm_ref) = vm_weak.upgrade() {
+                let _ = watchdog_cb.iniciar(vm_ref, None);
+            }
+        } else {
+            let _ = watchdog_cb.parar();
+        }
+    }));
+    vm
 }
 
 fn montar_sessao(

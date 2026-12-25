@@ -17,7 +17,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use central_core::adaptador::{ColabAdaptador, IniciadorProcesso, ResultadoIniciar};
 use central_core::analisadores::perfis::{CatalogoPerfis, PerfilColab};
@@ -27,6 +27,7 @@ use central_core::processos::CallbackLinha;
 use central_core::sessao::{
     CoordenadorInicioSessao, ErroSessao, IControleSessao, ResultadoCoordenacaoInicio, TravaInicioSessao,
 };
+use central_core::tunel::{endpoint_loopback, PORTA_LOCAL_PADRAO};
 use serde::Serialize;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -58,6 +59,8 @@ const MENSAGEM_LAUNCHER_PADRAO: &str = "Arquivos do launcher não encontrados.";
 
 /// Emissor do evento: o Tauri em produção, um coletor nos testes.
 pub type EmissorVm = Arc<dyn Fn(EventoVm) + Send + Sync>;
+/// Notificado com `true` quando uma VM inicia com sucesso e `false` quando a parada é confirmada.
+pub type CallbackSessao = Arc<dyn Fn(bool) + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,6 +68,7 @@ pub enum TipoOperacaoVm {
     Iniciar,
     Parar,
     Status,
+    ReabrirTunel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -140,7 +144,7 @@ pub struct PerfisVmDto {
     pub perfis: Vec<PerfilVmDto>,
 }
 
-/// Estado de `--status-json` como a página Compatibilidade mostra.
+/// Estado de `--status-json` como a página Painel da VM mostra.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusVmDto {
@@ -149,6 +153,15 @@ pub struct StatusVmDto {
     pub gpu_texto: String,
     pub vram_texto: String,
     pub ollama_texto: String,
+    pub modelo: Option<String>,
+    pub porta_local: u16,
+    pub endpoint_url: String,
+    pub tunel_ativo: Option<bool>,
+    pub porta_ssh_aberta: Option<bool>,
+    pub api_acessivel: Option<bool>,
+    pub status_tunel: String,
+    pub status_tunel_texto: String,
+    pub ultima_leitura: Option<String>,
     pub perfil: Option<String>,
     pub fase: Option<String>,
     pub nivel: NivelItem,
@@ -206,6 +219,27 @@ pub struct ResultadoPararVmDto {
     pub fase: String,
     pub aviso: AvisoDto,
     pub status: Option<StatusVmDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoReabrirTunelDto {
+    pub versao_contrato: u8,
+    pub id_operacao: String,
+    pub sucesso: bool,
+    pub fase: String,
+    pub aviso: AvisoDto,
+    pub status: Option<StatusVmDto>,
+}
+
+/// Retorno interno de uma leitura silenciosa do watchdog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeituraWatchdogVm {
+    pub estava_ativa: bool,
+    pub parada_intencional: bool,
+    pub status: Option<StatusVmDto>,
+    pub sucesso: bool,
+    pub mensagem: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -272,6 +306,56 @@ fn nao_vazio(texto: &Option<String>) -> Option<&str> {
     texto.as_deref().filter(|valor| !valor.trim().is_empty())
 }
 
+/// Classifica o estado do túnel SSH em códigos estáveis usados pela interface.
+pub fn classificar_status_tunel(status: &StatusColab, estado: EstadoSessaoColab) -> &'static str {
+    if let Some(bruto) = status.status_tunel.as_deref() {
+        match bruto {
+            "open" => return "aberto",
+            "port_only" => return "somentePorta",
+            "closed" => return "fechado",
+            "inactive" => return "inativo",
+            "orphan" => return "orfao",
+            "unknown" => return "desconhecido",
+            _ => {}
+        }
+    }
+    match estado {
+        EstadoSessaoColab::Desconhecido => "desconhecido",
+        EstadoSessaoColab::Parada => {
+            if status.tunel_processo_ativo == Some(true) || status.porta_ssh_aberta == Some(true) {
+                "orfao"
+            } else {
+                "inativo"
+            }
+        }
+        EstadoSessaoColab::Pronta
+        | EstadoSessaoColab::Iniciando
+        | EstadoSessaoColab::NaoRegistrada => {
+            if status.api_windows_acessivel == Some(true)
+                && status.tunel_processo_ativo != Some(false)
+            {
+                "aberto"
+            } else if status.porta_ssh_aberta == Some(true) {
+                "somentePorta"
+            } else {
+                "fechado"
+            }
+        }
+    }
+}
+
+/// Rótulo legível em pt-BR para o estado do túnel SSH.
+pub fn texto_status_tunel(codigo: &str) -> &'static str {
+    match codigo {
+        "aberto" => "Aberto e respondendo",
+        "somentePorta" => "Porta aberta (sem API)",
+        "fechado" => "Fechado",
+        "inativo" => "Inativo",
+        "orfao" => "Processo pendente (VM parada)",
+        _ => TEXTO_DESCONHECIDO,
+    }
+}
+
 /// Texto de cada campo do status, como o `AplicarStatus` do WPF.
 pub fn montar_status(status: &StatusColab) -> StatusVmDto {
     let estado = status.estado_sessao();
@@ -280,6 +364,8 @@ pub fn montar_status(status: &StatusColab) -> StatusVmDto {
         (None, Some(pedida)) => format!("{pedida} (solicitada)"),
         (None, None) => TEXTO_DESCONHECIDO.to_owned(),
     };
+    let porta_local = status.porta_local.unwrap_or(PORTA_LOCAL_PADRAO);
+    let status_tunel = classificar_status_tunel(status, estado);
     StatusVmDto {
         estado,
         estado_texto: texto_do_estado(estado).to_owned(),
@@ -291,6 +377,15 @@ pub fn montar_status(status: &StatusColab) -> StatusVmDto {
         ollama_texto: nao_vazio(&status.processador_ollama)
             .map(str::to_owned)
             .unwrap_or_else(|| TEXTO_DESCONHECIDO.to_owned()),
+        modelo: nao_vazio(&status.modelo).map(str::to_owned),
+        porta_local,
+        endpoint_url: endpoint_loopback(porta_local),
+        tunel_ativo: status.tunel_processo_ativo,
+        porta_ssh_aberta: status.porta_ssh_aberta,
+        api_acessivel: status.api_windows_acessivel,
+        status_tunel: status_tunel.to_owned(),
+        status_tunel_texto: texto_status_tunel(status_tunel).to_owned(),
+        ultima_leitura: status.ultima_leitura.map(|data| data.to_rfc3339()),
         perfil: nao_vazio(&status.perfil).map(str::to_owned),
         fase: nao_vazio(&status.fase).map(str::to_owned),
         nivel: nivel_do_estado(estado),
@@ -320,6 +415,7 @@ struct Dados {
     linhas: VecDeque<String>,
     status: Option<StatusVmDto>,
     sessao_ativa: bool,
+    parada_intencional: bool,
     resumo: String,
     nivel_resumo: NivelItem,
     aviso: Option<AvisoDto>,
@@ -345,6 +441,7 @@ pub struct ControleVm<E: IniciadorProcesso, C: IControleSessao> {
     trava: TravaInicioSessao,
     encerramento: CancellationToken,
     emissor: EmissorVm,
+    ao_mudar_sessao: OnceLock<CallbackSessao>,
     contador: AtomicU64,
     dados: Mutex<Dados>,
 }
@@ -394,6 +491,7 @@ where
             trava,
             encerramento,
             emissor,
+            ao_mudar_sessao: OnceLock::new(),
             contador: AtomicU64::new(0),
             dados: Mutex::new(Dados {
                 ativa: None,
@@ -401,11 +499,31 @@ where
                 linhas: VecDeque::new(),
                 status: None,
                 sessao_ativa: false,
+                parada_intencional: false,
                 resumo,
                 nivel_resumo: nivel,
                 aviso,
             }),
         }
+    }
+
+    /// Registra o callback chamado quando uma VM inicia (`true`) ou é parada (`false`).
+    pub fn definir_ao_mudar_sessao(&self, callback: CallbackSessao) {
+        let _ = self.ao_mudar_sessao.set(callback);
+    }
+
+    fn notificar_sessao(&self, ativa: bool) {
+        if let Some(callback) = self.ao_mudar_sessao.get() {
+            callback(ativa);
+        }
+    }
+
+    /// Último modelo conhecido no status da VM, se houver.
+    pub fn ultimo_modelo(&self) -> Option<String> {
+        bloquear(&self.dados)
+            .status
+            .as_ref()
+            .and_then(|s| s.modelo.clone())
     }
 
     fn adaptador(&self) -> Result<Arc<ColabAdaptador<E>>, ErroComando> {
@@ -565,8 +683,12 @@ where
             None => dto.estado_texto.clone(),
         };
         let mut dados = bloquear(&self.dados);
+        let ativa = sessao_ativa(dto.estado);
         dados.status = Some(dto.clone());
-        dados.sessao_ativa = sessao_ativa(dto.estado);
+        dados.sessao_ativa = ativa;
+        if ativa {
+            dados.parada_intencional = false;
+        }
         dados.resumo = resumo;
         dados.nivel_resumo = dto.nivel;
         dto
@@ -589,6 +711,7 @@ where
             return Err(ErroComando::new(CodigoErro::ConfirmacaoNecessaria, MENSAGEM_CONFIRMAR_INICIO));
         }
         let (id, token) = self.reservar(TipoOperacaoVm::Iniciar, Some(perfil.indice))?;
+        bloquear(&self.dados).parada_intencional = false;
         let dto = OperacaoIniciadaDto {
             versao_contrato: VERSAO_CONTRATO,
             id_operacao: id.clone(),
@@ -694,6 +817,9 @@ where
         };
 
         self.terminar(&id, TipoOperacaoVm::Iniciar, resultado.0, resultado.1);
+        if resultado.0 == ResultadoOperacaoVm::Sucesso {
+            self.notificar_sessao(true);
+        }
     }
 
     async fn concluir_inicio(
@@ -886,6 +1012,7 @@ where
     pub async fn parar_sem_confirmacao(&self) -> Result<ResultadoPararVmDto, ErroComando> {
         let adaptador = self.adaptador()?;
         let (id, token) = self.reservar(TipoOperacaoVm::Parar, None)?;
+        bloquear(&self.dados).parada_intencional = true;
         self.definir_fase(&id, "Encerrando VM e verificando");
         self.avisar(NivelItem::Andamento, "Encerrando sessão registrada e verificando status...");
         self.registrar_linha(&id, "[Parada] Solicitando encerramento da sessão registrada...");
@@ -911,6 +1038,9 @@ where
             ResultadoOperacaoVm::Falha
         };
         let (fase, aviso, status) = self.terminar(&id, TipoOperacaoVm::Parar, desfecho, None);
+        if resultado.confirmada {
+            self.notificar_sessao(false);
+        }
         Ok(ResultadoPararVmDto {
             versao_contrato: VERSAO_CONTRATO,
             id_operacao: id,
@@ -918,6 +1048,92 @@ where
             fase,
             aviso,
             status,
+        })
+    }
+
+    /// Reabre o túnel SSH local sem recriar a VM (`--reconnect-tunnel`).
+    pub async fn reabrir_tunel(&self) -> Result<ResultadoReabrirTunelDto, ErroComando> {
+        let adaptador = self.adaptador()?;
+        let (id, token) = self.reservar(TipoOperacaoVm::ReabrirTunel, None)?;
+        self.definir_fase(&id, "Reabrindo túnel SSH");
+        self.avisar(
+            NivelItem::Andamento,
+            "Reabrindo o túnel SSH local sem recriar a VM...",
+        );
+        self.registrar_linha(&id, "[Túnel] Solicitando reabertura do túnel SSH local...");
+
+        let resultado = adaptador.reabrir_tunel(&token).await;
+        if let Some(status) = &resultado.status_posterior {
+            self.aplicar_status(status);
+        }
+        if resultado.sucesso {
+            self.definir_fase(&id, "Túnel SSH reaberto");
+            self.avisar(NivelItem::Ok, &resultado.mensagem);
+        } else {
+            self.definir_fase(&id, "Falha ao reabrir túnel SSH");
+            self.avisar(NivelItem::Erro, &resultado.mensagem);
+        }
+        self.registrar_linha(&id, &resultado.mensagem);
+
+        let desfecho = if resultado.sucesso {
+            ResultadoOperacaoVm::Sucesso
+        } else {
+            ResultadoOperacaoVm::Falha
+        };
+        let (fase, aviso, status) = self.terminar(&id, TipoOperacaoVm::ReabrirTunel, desfecho, None);
+        Ok(ResultadoReabrirTunelDto {
+            versao_contrato: VERSAO_CONTRATO,
+            id_operacao: id,
+            sucesso: resultado.sucesso,
+            fase,
+            aviso,
+            status,
+        })
+    }
+
+    /// Leitura silenciosa usada pelo watchdog: nunca interfere em operações manuais em andamento
+    /// e não emite eventos `Iniciada`/`Terminou` de operação.
+    pub async fn verificar_silencioso(
+        &self,
+        token: &CancellationToken,
+    ) -> Option<LeituraWatchdogVm> {
+        let (estava_ativa, parada_intencional) = {
+            let dados = bloquear(&self.dados);
+            if dados.ativa.is_some() {
+                return None;
+            }
+            (dados.sessao_ativa, dados.parada_intencional)
+        };
+        let adaptador = self.adaptador.clone()?;
+        let resultado = adaptador.consultar_status(token).await;
+
+        let mut dados = bloquear(&self.dados);
+        if dados.ativa.is_some() {
+            return None;
+        }
+        let status_dto = resultado.status.as_ref().map(|status| {
+            let dto = montar_status(status);
+            let ativa = sessao_ativa(dto.estado);
+            let resumo = match &dto.perfil {
+                Some(perfil) => format!("{} • {perfil}", dto.estado_texto),
+                None => dto.estado_texto.clone(),
+            };
+            dados.status = Some(dto.clone());
+            dados.sessao_ativa = ativa;
+            if ativa {
+                dados.parada_intencional = false;
+            }
+            dados.resumo = resumo;
+            dados.nivel_resumo = dto.nivel;
+            dto
+        });
+
+        Some(LeituraWatchdogVm {
+            estava_ativa,
+            parada_intencional,
+            status: status_dto,
+            sucesso: resultado.sucesso,
+            mensagem: resultado.mensagem,
         })
     }
 
@@ -1656,5 +1872,66 @@ pub(crate) mod testes {
         assert_eq!(json["sessaoAtivaConhecida"], false);
         assert!(json["operacao"].is_null());
         assert_eq!(json["nivelResumo"], "desconhecido");
+    }
+
+    #[tokio::test]
+    async fn reabrir_tunel_sucesso_atualiza_status_e_emite_terminou() {
+        let c = cenario();
+        c.porta.executor.responder(ResultadoProcesso::concluido(
+            0,
+            vec!["TUNEL_REABERTO: http://127.0.0.1:18100/v1 | gemma4".to_owned()],
+        ));
+        let json_com_tunel = r#"{"session_listed": true, "state": "ready", "profile_index": 1, "profile": "Gemma 4 26B Q4 / L4 (32K)", "model": "gemma4:26b-a4b-it-q4_K_M", "tunnel_process_alive": true, "ssh_port_open": true, "local_port": 18100, "endpoint_url": "http://127.0.0.1:18100/v1", "tunnel_status": "open", "windows_api_accessible": true}"#;
+        c.porta
+            .executor
+            .responder(ResultadoProcesso::concluido(0, vec![json_com_tunel.to_owned()]));
+
+        let resultado = c.controle.reabrir_tunel().await.unwrap();
+
+        assert!(resultado.sucesso);
+        let status = resultado.status.expect("status posterior");
+        assert_eq!(status.status_tunel, "aberto");
+        assert_eq!(status.porta_local, 18100);
+        assert_eq!(status.endpoint_url, "http://127.0.0.1:18100/v1");
+        assert_eq!(status.modelo.as_deref(), Some("gemma4:26b-a4b-it-q4_K_M"));
+        assert!(c.controle.situacao().operacao.is_none());
+    }
+
+    #[tokio::test]
+    async fn verificar_silencioso_pula_quando_ha_operacao_ativa() {
+        let c = cenario();
+        c.porta
+            .executor
+            .responder(ResultadoProcesso::concluido(0, vec![JSON_PARADA.to_owned()]));
+        let (_, tarefa) = c.controle.iniciar(1, true).unwrap();
+        esperar_reserva_aberta(&c.porta).await;
+
+        let leitura = c.controle.verificar_silencioso(&CancellationToken::new()).await;
+        assert!(leitura.is_none());
+
+        c.porta.concluir(0, ResultadoProcesso::concluido(3, Vec::new()));
+        tarefa.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn verificar_silencioso_detecta_queda_da_vm() {
+        let c = cenario();
+        c.porta
+            .executor
+            .responder(ResultadoProcesso::concluido(0, vec![JSON_PRONTA.to_owned()]));
+        let _ = c.controle.status().await.unwrap();
+
+        c.porta
+            .executor
+            .responder(ResultadoProcesso::concluido(0, vec![JSON_PARADA.to_owned()]));
+        let leitura = c
+            .controle
+            .verificar_silencioso(&CancellationToken::new())
+            .await
+            .expect("leitura realizada");
+
+        assert!(leitura.estava_ativa);
+        assert!(!leitura.parada_intencional);
+        assert_eq!(leitura.status.unwrap().estado, EstadoSessaoColab::Parada);
     }
 }

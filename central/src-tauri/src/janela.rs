@@ -96,7 +96,7 @@ pub struct ResultadoFechamentoDto {
     /// Título do aviso "Encerramento não confirmado", quando for o caso.
     pub titulo: Option<String>,
     pub aviso: Option<AvisoDto>,
-    /// Página que a interface deve mostrar (`compatibilidade`) para acompanhar o estado.
+    /// Página que a interface deve mostrar (`painel-vm`) para acompanhar o estado.
     pub ir_para_pagina: Option<String>,
 }
 
@@ -115,7 +115,7 @@ impl ResultadoFechamentoDto {
         Self {
             titulo: Some(TITULO_NAO_CONFIRMADO.to_owned()),
             aviso: Some(AvisoDto::new(NivelItem::Erro, texto)),
-            ir_para_pagina: Some("compatibilidade".to_owned()),
+            ir_para_pagina: Some("painel-vm".to_owned()),
             ..Self::novo(false)
         }
     }
@@ -241,7 +241,7 @@ mod testes {
             nao.aviso.unwrap().texto,
             "O encerramento da VM não pôde ser confirmado. A janela permanecerá aberta para que você acompanhe o estado."
         );
-        assert_eq!(nao.ir_para_pagina.as_deref(), Some("compatibilidade"));
+        assert_eq!(nao.ir_para_pagina.as_deref(), Some("painel-vm"));
     }
 
     #[tokio::test]
@@ -282,7 +282,7 @@ mod testes {
 
         let resultado = serde_json::to_value(ResultadoFechamentoDto::nao_confirmado("x")).unwrap();
         assert_eq!(resultado["fechando"], false);
-        assert_eq!(resultado["irParaPagina"], "compatibilidade");
+        assert_eq!(resultado["irParaPagina"], "painel-vm");
         assert_eq!(resultado["aviso"]["nivel"], "erro");
     }
 }

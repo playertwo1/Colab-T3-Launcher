@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 620" width="1160" height="620" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif">
+  <title>Prévia da tela Consumo (UC) e histórico de saldo</title>
+  <defs>
+    <linearGradient id="area-uc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8fb0ff" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#8fb0ff" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1160" height="620" fill="#0f1115" rx="14"/>
+  <rect x="1" y="1" width="1158" height="618" fill="none" stroke="#2e3440" stroke-width="1.5" rx="13"/>
+
+  <!-- Barra de título estilo janela -->
+  <rect x="1" y="1" width="1158" height="34" fill="#171a21" rx="13"/>
+  <rect x="1" y="20" width="1158" height="15" fill="#171a21"/>
+  <line x1="1" y1="35" x2="1159" y2="35" stroke="#2e3440"/>
+  <circle cx="22" cy="18" r="5" fill="#ff8a8a" opacity="0.8"/>
+  <circle cx="40" cy="18" r="5" fill="#f5c451" opacity="0.8"/>
+  <circle cx="58" cy="18" r="5" fill="#5fd68a" opacity="0.8"/>
+  <text x="580" y="22" text-anchor="middle" fill="#b3bac6" font-size="11.5">Central Colab — Consumo (UC)</text>
+  <rect x="920" y="8" width="222" height="19" fill="#1e222b" stroke="#2e3440" rx="5"/>
+  <text x="1031" y="21" text-anchor="middle" fill="#f5c451" font-size="9.5" font-weight="700">DADOS ILUSTRATIVOS · MODO DEMO</text>
+
+  <!-- Barra lateral -->
+  <rect x="1" y="36" width="234" height="583" fill="#171a21"/>
+  <line x1="235" y1="36" x2="235" y2="619" stroke="#2e3440"/>
+  <rect x="20" y="56" width="32" height="32" fill="#1c2738" stroke="#8fb0ff" stroke-width="1.2" rx="8"/>
+  <text x="36" y="77" text-anchor="middle" fill="#8fb0ff" font-size="16" font-weight="700">C</text>
+  <text x="62" y="69" fill="#e6e8ec" font-size="15" font-weight="700">Central Colab</text>
+  <text x="62" y="85" fill="#b3bac6" font-size="10">VM WSL · SSH · UC · OpenCode</text>
+
+  <text x="20" y="122" fill="#b3bac6" font-size="10" font-weight="700" letter-spacing="0.8">PRINCIPAL</text>
+  <circle cx="30" cy="151" r="4.5" fill="#b3bac6" opacity="0.6"/>
+  <text x="44" y="155" fill="#b3bac6" font-size="13">Painel da VM</text>
+
+  <rect x="12" y="174" width="210" height="38" fill="#1e222b" stroke="#8fb0ff" stroke-width="1" rx="8"/>
+  <circle cx="30" cy="193" r="4.5" fill="#8fb0ff"/>
+  <text x="44" y="197" fill="#e6e8ec" font-size="13" font-weight="600">Consumo (UC)</text>
+
+  <circle cx="30" cy="233" r="4.5" fill="#b3bac6" opacity="0.6"/>
+  <text x="44" y="237" fill="#b3bac6" font-size="13">OpenCode e T3</text>
+
+  <line x1="16" y1="510" x2="218" y2="510" stroke="#2e3440"/>
+  <circle cx="30" cy="538" r="4.5" fill="#b3bac6" opacity="0.6"/>
+  <text x="44" y="542" fill="#b3bac6" font-size="13">Diagnóstico</text>
+  <circle cx="30" cy="576" r="4.5" fill="#b3bac6" opacity="0.6"/>
+  <text x="44" y="580" fill="#b3bac6" font-size="13">Configurações</text>
+
+  <!-- Cabeçalho -->
+  <text x="268" y="76" fill="#e6e8ec" font-size="24" font-weight="700">Consumo (UC)</text>
+  <text x="268" y="98" fill="#b3bac6" font-size="13">Saldo, taxa de consumo e autonomia estimada a partir das leituras de colab usage no WSL</text>
+  <rect x="984" y="56" width="142" height="32" fill="#8fb0ff" rx="8"/>
+  <text x="1055" y="76" text-anchor="middle" fill="#0f1115" font-size="12" font-weight="700">Atualizar agora</text>
+
+  <!-- 3 KPI Cards -->
+  <rect x="268" y="122" width="274" height="96" fill="#171a21" stroke="#2e3440" rx="12"/>
+  <text x="290" y="148" fill="#b3bac6" font-size="12">Saldo disponível</text>
+  <text x="290" y="182" fill="#5fd68a" font-size="28" font-weight="700">98,60 UC</text>
+  <text x="290" y="204" fill="#aab1bd" font-size="11">Última leitura: 16:30</text>
+
+  <rect x="560" y="122" width="274" height="96" fill="#171a21" stroke="#2e3440" rx="12"/>
+  <text x="582" y="148" fill="#b3bac6" font-size="12">Taxa atual</text>
+  <text x="582" y="182" fill="#8fb0ff" font-size="28" font-weight="700">4,20 UC/h</text>
+  <text x="582" y="204" fill="#aab1bd" font-size="11">Sessão L4 em uso (taxa da conta)</text>
+
+  <rect x="852" y="122" width="274" height="96" fill="#171a21" stroke="#2e3440" rx="12"/>
+  <text x="874" y="148" fill="#b3bac6" font-size="12">Autonomia estimada</text>
+  <text x="874" y="182" fill="#e6e8ec" font-size="28" font-weight="700">~23 h 28 min</text>
+  <text x="874" y="204" fill="#aab1bd" font-size="11">Saldo ÷ taxa (varia conforme a GPU)</text>
+
+  <!-- Gráfico de histórico -->
+  <rect x="268" y="238" width="858" height="304" fill="#171a21" stroke="#2e3440" rx="12"/>
+  <text x="292" y="268" fill="#e6e8ec" font-size="15" font-weight="700">Histórico de saldo (UC)</text>
+  <text x="1102" y="268" text-anchor="end" fill="#b3bac6" font-size="11.5">14:00 — 16:30 (queda de 10,50 UC em 2 h 30 min)</text>
+
+  <!-- Eixos e grade Y (escala 0 a 120 UC -> y de 488 a 298, altura 190px) -->
+  <!-- y(v) = 488 - (v/120)*190 -->
+  <line x1="340" y1="298" x2="1086" y2="298" stroke="#2e3440" stroke-dasharray="3 4"/>
+  <text x="328" y="302" text-anchor="end" fill="#aab1bd" font-size="11">120</text>
+  <line x1="340" y1="345" x2="1086" y2="345" stroke="#2e3440" stroke-dasharray="3 4"/>
+  <text x="328" y="349" text-anchor="end" fill="#aab1bd" font-size="11">90</text>
+  <line x1="340" y1="393" x2="1086" y2="393" stroke="#2e3440" stroke-dasharray="3 4"/>
+  <text x="328" y="397" text-anchor="end" fill="#aab1bd" font-size="11">60</text>
+  <line x1="340" y1="440" x2="1086" y2="440" stroke="#2e3440" stroke-dasharray="3 4"/>
+  <text x="328" y="444" text-anchor="end" fill="#aab1bd" font-size="11">30</text>
+  <line x1="340" y1="488" x2="1086" y2="488" stroke="#2e3440"/>
+  <text x="328" y="492" text-anchor="end" fill="#aab1bd" font-size="11">0</text>
+
+  <!-- Linha tracejada de alerta em 20 UC: y = 488 - (20/120)*190 = 456 -->
+  <line x1="340" y1="456" x2="1086" y2="456" stroke="#f5c451" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="962" y="438" width="120" height="17" fill="#171a21" rx="3"/>
+  <text x="1080" y="450" text-anchor="end" fill="#f5c451" font-size="10.5" font-weight="600">Alerta: 20,00 UC</text>
+
+  <!-- Pontos x: 356, 500, 644, 788, 932, 1076
+       Valores: 109.1, 107.0, 104.9, 102.8, 100.7, 98.6
+       y = 488 - (v/120)*190 -> 315, 319, 322, 325, 329, 332 -->
+  <polygon points="356,488 356,315 500,319 644,322 788,325 932,329 1076,332 1076,488" fill="url(#area-uc)"/>
+  <polyline points="356,315 500,319 644,322 788,325 932,329 1076,332" fill="none" stroke="#8fb0ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <circle cx="356" cy="315" r="5" fill="#0f1115" stroke="#8fb0ff" stroke-width="2.5"/>
+  <circle cx="500" cy="319" r="5" fill="#0f1115" stroke="#8fb0ff" stroke-width="2.5"/>
+  <circle cx="644" cy="322" r="5" fill="#0f1115" stroke="#8fb0ff" stroke-width="2.5"/>
+  <circle cx="788" cy="325" r="5" fill="#0f1115" stroke="#8fb0ff" stroke-width="2.5"/>
+  <circle cx="932" cy="329" r="5" fill="#0f1115" stroke="#8fb0ff" stroke-width="2.5"/>
+  <circle cx="1076" cy="332" r="6" fill="#5fd68a" stroke="#0f1115" stroke-width="2"/>
+
+  <!-- Rótulos dos pontos extremos -->
+  <text x="356" y="305" text-anchor="middle" fill="#e6e8ec" font-size="11" font-weight="600">109,1</text>
+  <text x="644" y="311" text-anchor="middle" fill="#b3bac6" font-size="11">104,9</text>
+  <text x="1076" y="320" text-anchor="middle" fill="#5fd68a" font-size="11" font-weight="700">98,6</text>
+
+  <!-- Eixo X -->
+  <text x="356" y="510" text-anchor="middle" fill="#aab1bd" font-size="11">14:00</text>
+  <text x="500" y="510" text-anchor="middle" fill="#aab1bd" font-size="11">14:30</text>
+  <text x="644" y="510" text-anchor="middle" fill="#aab1bd" font-size="11">15:00</text>
+  <text x="788" y="510" text-anchor="middle" fill="#aab1bd" font-size="11">15:30</text>
+  <text x="932" y="510" text-anchor="middle" fill="#aab1bd" font-size="11">16:00</text>
+  <text x="1076" y="510" text-anchor="middle" fill="#aab1bd" font-size="11">16:30</text>
+
+  <!-- Nota de transparência -->
+  <rect x="268" y="558" width="858" height="42" fill="#171a21" stroke="#2e3440" rx="9"/>
+  <text x="290" y="584" fill="#b3bac6" font-size="12">Transparência: se a leitura de <tspan fill="#e6e8ec" font-family="ui-monospace, Consolas, monospace">colab usage</tspan> falhar, o painel exibe <tspan fill="#f5c451" font-weight="600">Desconhecido</tspan> — nunca inventa saldo zero. O saldo oficial é sempre o do Google Colab.</text>
+</svg>

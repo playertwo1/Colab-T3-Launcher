@@ -8,26 +8,40 @@ import {
   lerOperacaoIniciada,
   lerPerfisVm,
   lerResultadoPararVm,
+  lerResultadoReabrirTunel,
   lerResultadoStatusVm,
+  lerResultadoTesteModelo,
   lerSituacaoControleVm,
+  lerSituacaoWatchdog,
+  lerSondaPorta,
   type CancelamentoVm,
   type CodigoErroControle,
   type EventoVm,
   type OperacaoIniciada,
   type PerfisVm,
   type ResultadoPararVm,
+  type ResultadoReabrirTunel,
   type ResultadoStatusVm,
+  type ResultadoTesteModelo,
   type SituacaoControleVm,
+  type SituacaoWatchdog,
+  type SondaPorta,
 } from './contratos-controle-vm';
 
 /** Nome do evento emitido pelo Rust a cada fase, linha de registro e término. */
 export const EVENTO_VM = 'vm://progresso';
+/** Nome do evento emitido pelo watchdog a cada verificação periódica. */
+export const EVENTO_WATCHDOG = 'vm://watchdog';
 
 const MENSAGEM_PERFIS = 'Não foi possível ler os perfis de VM.';
 const MENSAGEM_STATUS = 'Não foi possível consultar o estado da VM. Tente de novo.';
 const MENSAGEM_INICIAR = 'Não foi possível iniciar a VM.';
 const MENSAGEM_CANCELAR = 'Não foi possível cancelar a espera.';
 const MENSAGEM_PARAR = 'Não foi possível parar a VM.';
+const MENSAGEM_REABRIR_TUNEL = 'Não foi possível reabrir o túnel SSH.';
+const MENSAGEM_SONDAR_PORTA = 'Não foi possível testar a porta local do túnel.';
+const MENSAGEM_TESTAR_MODELO = 'Não foi possível testar a resposta do modelo.';
+const MENSAGEM_WATCHDOG = 'Não foi possível atualizar o monitoramento automático.';
 const MENSAGEM_SITUACAO = 'Não foi possível ler a situação da VM.';
 const MENSAGEM_OPENCODE = 'Não foi possível abrir a configuração do OpenCode.';
 const MENSAGEM_CENTRAL_ANTIGA = 'Não foi possível abrir a central antiga.';
@@ -103,6 +117,44 @@ export async function pararVm(confirmado: boolean): Promise<ResultadoPararVm> {
   return lerResultadoPararVm(await chamarControle('vm_parar', { confirmado }, MENSAGEM_PARAR));
 }
 
+/** Reabre o túnel SSH local (`--reconnect-tunnel`) sem recriar a VM. */
+export async function reabrirTunelVm(): Promise<ResultadoReabrirTunel> {
+  return lerResultadoReabrirTunel(await chamarControle('vm_reabrir_tunel', {}, MENSAGEM_REABRIR_TUNEL));
+}
+
+/** Testa TCP + `GET /v1/models` na porta local `127.0.0.1:18100`. */
+export async function sondarPortaVm(): Promise<SondaPorta> {
+  return lerSondaPorta(await chamarControle('vm_sondar_porta', {}, MENSAGEM_SONDAR_PORTA));
+}
+
+/** Testa `POST /v1/chat/completions` na porta local `127.0.0.1:18100`. */
+export async function testarModeloVm(modelo?: string): Promise<ResultadoTesteModelo> {
+  return lerResultadoTesteModelo(
+    await chamarControle('vm_testar_modelo', modelo ? { modelo } : {}, MENSAGEM_TESTAR_MODELO),
+  );
+}
+
+/** Lê a situação atual do watchdog periódico. */
+export async function situacaoWatchdogVm(): Promise<SituacaoWatchdog> {
+  return lerSituacaoWatchdog(await chamarControle('vm_watchdog_situacao', {}, MENSAGEM_WATCHDOG));
+}
+
+/** Inicia ou reinicia o watchdog periódico (intervalo de 10 s a 300 s). */
+export async function iniciarWatchdogVm(intervaloSegundos?: number): Promise<SituacaoWatchdog> {
+  return lerSituacaoWatchdog(
+    await chamarControle(
+      'vm_watchdog_iniciar',
+      intervaloSegundos !== undefined ? { intervaloSegundos } : {},
+      MENSAGEM_WATCHDOG,
+    ),
+  );
+}
+
+/** Pausa o watchdog periódico. */
+export async function pararWatchdogVm(): Promise<SituacaoWatchdog> {
+  return lerSituacaoWatchdog(await chamarControle('vm_watchdog_parar', {}, MENSAGEM_WATCHDOG));
+}
+
 /** Operação em curso, fase, registro e último status, para reabrir a página. */
 export async function situacaoVm(): Promise<SituacaoControleVm> {
   return lerSituacaoControleVm(await chamarControle('vm_situacao', {}, MENSAGEM_SITUACAO));
@@ -130,6 +182,23 @@ export async function ouvirEventosVm(
     let valido: EventoVm;
     try {
       valido = lerEventoVm(evento.payload);
+    } catch (erro: unknown) {
+      aoContratoInvalido?.(erro);
+      return;
+    }
+    aoReceber(valido);
+  });
+}
+
+/** Assina `vm://watchdog` validando o payload em tempo de execução. */
+export async function ouvirEventosWatchdog(
+  aoReceber: (situacao: SituacaoWatchdog) => void,
+  aoContratoInvalido?: (erro: unknown) => void,
+): Promise<UnlistenFn> {
+  return listen<unknown>(EVENTO_WATCHDOG, (evento) => {
+    let valido: SituacaoWatchdog;
+    try {
+      valido = lerSituacaoWatchdog(evento.payload);
     } catch (erro: unknown) {
       aoContratoInvalido?.(erro);
       return;

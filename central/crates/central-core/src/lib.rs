@@ -17,8 +17,9 @@ pub mod powershell;
 pub mod processos;
 pub mod registro_falhas;
 pub mod sessao;
-pub mod vm;
 pub mod sistema;
+pub mod tunel;
+pub mod vm;
 
 pub use diagnostico::{
     consultar_diagnostico, validar_distro, ConsultaDiagnostico, Verificacao, DISTRO_PADRAO,

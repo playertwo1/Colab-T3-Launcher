@@ -6,8 +6,12 @@ import {
   lerOperacaoIniciada,
   lerPerfisVm,
   lerResultadoPararVm,
+  lerResultadoReabrirTunel,
   lerResultadoStatusVm,
+  lerResultadoTesteModelo,
   lerSituacaoControleVm,
+  lerSituacaoWatchdog,
+  lerSondaPorta,
 } from './contratos-controle-vm';
 import { ContratoInvalidoError } from './validacao';
 
@@ -17,7 +21,16 @@ const status = {
   gpuTexto: 'NVIDIA L4',
   vramTexto: '23.034 MiB',
   ollamaTexto: '100% GPU',
-  perfil: 'Gemma 4 26B Q4 / L4',
+  modelo: 'gemma4:26b-a4b-it-q4_K_M',
+  portaLocal: 18100,
+  endpointUrl: 'http://127.0.0.1:18100/v1',
+  tunelAtivo: true,
+  portaSshAberta: true,
+  apiAcessivel: true,
+  statusTunel: 'aberto',
+  statusTunelTexto: 'Aberto e respondendo',
+  ultimaLeitura: '2026-12-25T16:00:00Z',
+  perfil: 'Gemma 4 26B Q4 / L4 (32K)',
   fase: null,
   nivel: 'ok',
 };
@@ -169,5 +182,82 @@ describe('lerEventoVm', () => {
     expect(() => lerEventoVm({ ...terminou, aviso: { nivel: 'ok' } })).toThrow(/evento\.aviso\.texto/);
     expect(() => lerEventoVm({ tipo: 'linha', versaoContrato: 1, idOperacao: 'vm-1' })).toThrow(/evento\.linha/);
     expect(() => lerEventoVm('texto')).toThrow(ContratoInvalidoError);
+  });
+});
+
+describe('túnel SSH, sonda de porta, teste de modelo e watchdog', () => {
+  const sonda = {
+    versaoContrato: 1,
+    porta: 18100,
+    endpointUrl: 'http://127.0.0.1:18100/v1',
+    portaAberta: true,
+    apiRespondendo: true,
+    modelos: ['gemma4:26b-a4b-it-q4_K_M'],
+    latenciaMs: 42,
+    detalhe: 'Porta aberta e API respondendo.',
+  };
+
+  it('valida resultado de reabertura do túnel', () => {
+    const lido = lerResultadoReabrirTunel({
+      versaoContrato: 1,
+      idOperacao: 'vm-tunel-1',
+      sucesso: true,
+      fase: 'Túnel SSH reaberto',
+      aviso: { nivel: 'ok', texto: 'Pronto' },
+      status,
+    });
+    expect(lido.sucesso).toBe(true);
+    expect(lido.status?.portaLocal).toBe(18100);
+    expect(() =>
+      lerResultadoReabrirTunel({
+        versaoContrato: 1,
+        idOperacao: 'vm-tunel-1',
+        sucesso: true,
+        fase: 'x',
+        aviso: { nivel: 'ok', texto: 'x' },
+        status: { ...status, statusTunel: 'invalido' },
+      }),
+    ).toThrow(/statusTunel/);
+  });
+
+  it('valida sonda de porta e recusa lista de modelos inválida', () => {
+    expect(lerSondaPorta(sonda).modelos).toEqual(['gemma4:26b-a4b-it-q4_K_M']);
+    expect(() => lerSondaPorta({ ...sonda, modelos: [123] })).toThrow(/modelos\[0\]/);
+  });
+
+  it('valida teste de modelo e situação do watchdog', () => {
+    const teste = lerResultadoTesteModelo({
+      versaoContrato: 1,
+      sucesso: true,
+      modelo: 'gemma4:26b-a4b-it-q4_K_M',
+      resposta: 'OK',
+      latenciaMs: 510,
+      detalhe: 'Modelo respondeu.',
+    });
+    expect(teste.resposta).toBe('OK');
+
+    const wd = lerSituacaoWatchdog({
+      versaoContrato: 1,
+      ativo: true,
+      intervaloSegundos: 25,
+      verificando: false,
+      ultimaVerificacaoUtc: '2026-12-25T16:00:00Z',
+      statusVm: status,
+      sondaPorta: sonda,
+      alerta: { tipo: 'tunelCaiu', nivel: 'atencao', mensagem: 'Túnel caiu.' },
+    });
+    expect(wd.alerta?.tipo).toBe('tunelCaiu');
+    expect(() =>
+      lerSituacaoWatchdog({
+        versaoContrato: 1,
+        ativo: true,
+        intervaloSegundos: 25,
+        verificando: false,
+        ultimaVerificacaoUtc: null,
+        statusVm: null,
+        sondaPorta: null,
+        alerta: { tipo: 'desconhecido', nivel: 'erro', mensagem: 'x' },
+      }),
+    ).toThrow(/alerta\.tipo/);
   });
 });

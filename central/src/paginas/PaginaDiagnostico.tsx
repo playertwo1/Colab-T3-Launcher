@@ -128,7 +128,7 @@ export function PaginaDiagnostico() {
           Diagnóstico
         </h1>
         <p className="mt-1 text-sm text-texto-suave">
-          Confere WSL, Ubuntu, colab, Google Drive, Tailscale, OpenCode e PowerShell 7 neste computador. Somente leitura.
+          Confere WSL, Ubuntu, Colab CLI, OpenCode e PowerShell 7 neste computador. Somente leitura.
         </p>
       </header>
 
@@ -177,25 +177,30 @@ export function PaginaDiagnostico() {
         </div>
       )}
 
-      {situacao.tipo === 'pronto' && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <ResumoVerificacao itens={situacao.consulta.itens} />
-            <Botao variante="fantasma" onClick={() => void consultar()}>
-              <RefreshCw aria-hidden="true" className="size-4" />
-              {ROTULO_VERIFICAR_DE_NOVO}
-            </Botao>
-          </div>
-          <ul className="space-y-3" aria-label="Itens verificados">
-            {ordenarPorGravidade(situacao.consulta.itens).map((item) => (
-              <ItemDiagnostico key={item.id} item={item} />
-            ))}
-          </ul>
-          {situacao.consulta.itens.some((item) => item.estado !== 'ok') && (
-            <p className="text-sm text-texto-suave">{TEXTO_DEPOIS_DE_CORRIGIR}</p>
-          )}
-        </>
-      )}
+      {situacao.tipo === 'pronto' && (() => {
+        const itensVisiveis = situacao.consulta.itens.filter(
+          (item) => item.id !== 'google-drive' && item.id !== 'tailscale',
+        );
+        return (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ResumoVerificacao itens={itensVisiveis} />
+              <Botao variante="fantasma" onClick={() => void consultar()}>
+                <RefreshCw aria-hidden="true" className="size-4" />
+                {ROTULO_VERIFICAR_DE_NOVO}
+              </Botao>
+            </div>
+            <ul className="space-y-3" aria-label="Itens verificados">
+              {ordenarPorGravidade(itensVisiveis).map((item) => (
+                <ItemDiagnostico key={item.id} item={item} />
+              ))}
+            </ul>
+            {itensVisiveis.some((item) => item.estado !== 'ok') && (
+              <p className="text-sm text-texto-suave">{TEXTO_DEPOIS_DE_CORRIGIR}</p>
+            )}
+          </>
+        );
+      })()}
     </section>
   );
 }

@@ -48,7 +48,9 @@ pub struct StatusColab {
     pub estado_bruto: Option<String>,
     #[serde(rename(serialize = "indicePerfil", deserialize = "profile_index"))]
     pub indice_perfil: Option<i32>,
+    #[serde(default, rename(serialize = "perfil", deserialize = "profile"), alias = "perfil")]
     pub perfil: Option<String>,
+    #[serde(default, rename(serialize = "modelo", deserialize = "model"), alias = "modelo")]
     pub modelo: Option<String>,
     #[serde(rename(serialize = "gpuSolicitada", deserialize = "requested_gpu"))]
     pub gpu_solicitada: Option<String>,
@@ -62,8 +64,21 @@ pub struct StatusColab {
     pub status_telemetria: Option<String>,
     #[serde(rename(serialize = "apiWindowsAcessivel", deserialize = "windows_api_accessible"))]
     pub api_windows_acessivel: Option<bool>,
+    #[serde(default, rename(serialize = "tunelProcessoAtivo", deserialize = "tunnel_process_alive"))]
+    pub tunel_processo_ativo: Option<bool>,
+    #[serde(default, rename(serialize = "portaSshAberta", deserialize = "ssh_port_open"))]
+    pub porta_ssh_aberta: Option<bool>,
+    #[serde(default, rename(serialize = "portaLocal", deserialize = "local_port"))]
+    pub porta_local: Option<u16>,
+    #[serde(default, rename(serialize = "portaRemota", deserialize = "remote_port"))]
+    pub porta_remota: Option<u16>,
+    #[serde(default, rename(serialize = "endpointUrl", deserialize = "endpoint_url"))]
+    pub endpoint_url: Option<String>,
+    #[serde(default, rename(serialize = "statusTunel", deserialize = "tunnel_status"))]
+    pub status_tunel: Option<String>,
     #[serde(rename(serialize = "ultimaLeitura", deserialize = "last_read"))]
     pub ultima_leitura: Option<DateTime<FixedOffset>>,
+    #[serde(default, rename(serialize = "fase", deserialize = "phase"), alias = "fase")]
     pub fase: Option<String>,
     #[serde(rename(serialize = "consumo", deserialize = "usage"))]
     pub consumo: Option<ConsumoNoStatus>,
@@ -139,6 +154,7 @@ regex_estatica!(
 );
 regex_estatica!(regex_resposta_vm, r"^Resposta da VM:");
 regex_estatica!(regex_pronto, r"^PRONTO:");
+regex_estatica!(regex_tunel_reaberto, r"^TUNEL_REABERTO:");
 regex_estatica!(regex_falha, r"(?i)Falha|Falhou|NAO CONFIRMADO|erro");
 regex_estatica!(regex_parada_confirmada, r"(?i)confirmada fora da lista");
 
@@ -169,6 +185,9 @@ impl TradutorFaseColab {
         }
         if regex_pronto().is_match(linha) {
             return Some("pronto: resposta final e API Windows acessível".to_string());
+        }
+        if regex_tunel_reaberto().is_match(linha) {
+            return Some("Túnel SSH reaberto e API pronta".to_string());
         }
         if regex_falha().is_match(linha) {
             return Some("falha ou confirmação necessária".to_string());
@@ -202,6 +221,9 @@ mod testes {
         assert_eq!(status.gpu_real, None);
         assert_eq!(status.vram_total_mib, None);
         assert_eq!(status.api_windows_acessivel, None);
+        assert_eq!(status.tunel_processo_ativo, None);
+        assert_eq!(status.porta_ssh_aberta, None);
+        assert_eq!(status.porta_local, None);
         assert_eq!(
             status.consumo.as_ref().and_then(|c| c.status.as_deref()),
             Some("not_queried")
@@ -220,16 +242,34 @@ mod testes {
         assert!(status.confirmada_parada());
     }
 
-    /// C#: `StatusTests.TraduzirLinha_RetornaFaseEsperada` (Theory, 9 casos).
+    #[test]
+    fn analisar_linha_com_campos_de_tunel_ssh() {
+        let json = r#"{"session_registered": true, "session_listed": true, "state": "ready", "profile_index": 1, "profile": "Gemma 4 26B Q4 / L4 (32K)", "model": "gemma4:26b-a4b-it-q4_K_M", "phase": "ready", "tunnel_process_alive": true, "ssh_port_open": true, "local_port": 18100, "remote_port": 11435, "endpoint_url": "http://127.0.0.1:18100/v1", "tunnel_status": "open", "windows_api_accessible": true}"#;
+
+        let status = AnalisadorStatusColab::analisar_linha(json).expect("status válido");
+
+        assert_eq!(status.perfil.as_deref(), Some("Gemma 4 26B Q4 / L4 (32K)"));
+        assert_eq!(status.modelo.as_deref(), Some("gemma4:26b-a4b-it-q4_K_M"));
+        assert_eq!(status.fase.as_deref(), Some("ready"));
+        assert_eq!(status.tunel_processo_ativo, Some(true));
+        assert_eq!(status.porta_ssh_aberta, Some(true));
+        assert_eq!(status.porta_local, Some(18100));
+        assert_eq!(status.porta_remota, Some(11435));
+        assert_eq!(status.endpoint_url.as_deref(), Some("http://127.0.0.1:18100/v1"));
+        assert_eq!(status.status_tunel.as_deref(), Some("open"));
+    }
+
+    /// C#: `StatusTests.TraduzirLinha_RetornaFaseEsperada` (Theory, 10 casos).
     #[test]
     fn traduzir_linha_retorna_fase_esperada() {
-        let casos: [(&str, Option<&str>); 9] = [
+        let casos: [(&str, Option<&str>); 10] = [
             ("Fase: preparando VM", Some("preparando VM")),
             ("GPU alocada: NVIDIA L4 | VRAM: 23034 MiB", Some("GPU real e VRAM verificadas")),
             ("Baixando modelo...", Some("download do modelo")),
             ("Aguardando a primeira resposta", Some("primeira resposta do modelo")),
             ("Resposta da VM: ok", Some("resposta de texto validada")),
             ("PRONTO: tudo certo", Some("pronto: resposta final e API Windows acessível")),
+            ("TUNEL_REABERTO: http://127.0.0.1:18100/v1 | gemma4", Some("Túnel SSH reaberto e API pronta")),
             ("Falha ao abrir túnel", Some("falha ou confirmação necessária")),
             ("VM deste lancador confirmada fora da lista de sessoes.", Some("parada confirmada")),
             ("linha comum de log", None),
